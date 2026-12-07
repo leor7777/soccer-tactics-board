@@ -9,7 +9,9 @@ import { optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, s
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween } from '../js/playback.js';
 import { SET_PIECE_TYPES, buildSetPiece } from '../js/setpieces.js';
 import { defendStep, PRESS, spaceControl } from '../js/defense.js';
-import { makeSampleWorkspace } from '../js/sample.js';
+import { attackShape, teamShapes, playerZone, hull, instructionsFor, DUTIES, DEFAULT_TACTICS } from '../js/shape.js';
+import { makeSampleWorkspace, makeTeam } from '../js/sample.js';
+import { LIBRARY, buildLibraryPlay } from '../js/library.js';
 
 const log = typeof print === 'function' ? print : console.log;
 let passed = 0, failed = 0;
@@ -332,6 +334,89 @@ test('space map covers the pitch and favors the team that is closer', () => {
   near(area, 105 * 68, 1e-6);
   const at = (x, y) => runs.find((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1).side;
   eq(at(10, 10), 'home'); eq(at(100, 60), 'away');
+});
+
+// ---- shape that responds to the ball
+function shapeCase() {
+  const plan = makeSampleWorkspace().plans[0];
+  const base = {};
+  for (const sd of ['home', 'away']) for (const p of plan.teams[sd].players) base[p.id] = { x: p.x, y: p.y };
+  return { plan, base };
+}
+const withDuty = (team, id, duty) => ({ ...team, players: team.players.map((p) => (p.id === id ? { ...p, instr: { ...(p.instr || {}), duty } } : p)) });
+
+test('shape: the team pushes up as the ball advances and stays on the pitch', () => {
+  const { plan, base } = shapeCase();
+  const home = plan.teams.home;
+  const avg = (pos) => home.players.filter((p) => !p.gk).reduce((a, p) => a + pos[p.id].x, 0) / 10;
+  const deep = attackShape({ players: home.players, side: 'home', base, ball: { x: 20, y: 34 }, tactics: DEFAULT_TACTICS });
+  const high = attackShape({ players: home.players, side: 'home', base, ball: { x: 85, y: 34 }, tactics: DEFAULT_TACTICS });
+  ok(avg(high) > avg(deep) + 15, `pushes up: ${avg(deep).toFixed(1)} -> ${avg(high).toFixed(1)}`);
+  for (const pos of [deep, high]) for (const id in pos) ok(pos[id].x >= 0 && pos[id].x <= 105 && pos[id].y >= 0 && pos[id].y <= 68, id);
+});
+
+test('shape: duties change where players stand', () => {
+  const { plan, base } = shapeCase();
+  const lb = plan.teams.home.players.find((p) => p.label === 'LB');
+  const lw = plan.teams.home.players.find((p) => p.label === 'LW');
+  const ball = { x: 70, y: 12 };
+  const run = (team) => attackShape({ players: team.players, side: 'home', base, ball, tactics: DEFAULT_TACTICS });
+  const over = run(withDuty(plan.teams.home, lb.id, 'overlap'))[lb.id];
+  const inv = run(withDuty(plan.teams.home, lb.id, 'invert'))[lb.id];
+  ok(over.x > ball.x && over.y < 8, 'overlapping fullback goes past the ball, wide');
+  ok(inv.y > 20 && inv.x < ball.x, 'inverted fullback tucks into midfield');
+  const wide = run(withDuty(plan.teams.home, lw.id, 'wide'))[lw.id];
+  const inside = run(withDuty(plan.teams.home, lw.id, 'inside'))[lw.id];
+  ok(inside.y > wide.y + 8, 'cutting inside moves the winger off the touchline');
+  eq(instructionsFor({ role: 'ifb' }).duty, 'invert'); eq(instructionsFor({ role: 'f9' }).duty, 'drop');
+  for (const g of Object.values(DUTIES)) ok(g.length >= 2);
+});
+
+test('shape: both teams respond; the carrier is on the ball and the defense presses', () => {
+  const { plan, base } = shapeCase();
+  const ball = { x: 60, y: 20, owner: 'h7' };
+  const sh = teamShapes({ teams: plan.teams, base, possession: 'home', ball });
+  near(sh.home.h7.x, 60, 1e-9); near(sh.home.h7.y, 20, 1e-9);
+  const nearest = Math.min(...plan.teams.away.players.map((p) => dist(sh.away[p.id], ball)));
+  ok(nearest < 6, `someone closes the ball down (${nearest.toFixed(1)} m)`);
+  const flipped = teamShapes({ teams: plan.teams, base, possession: 'away', ball: { x: 30, y: 50, owner: 'a9' } });
+  ok(Object.keys(flipped.home).length === 11 && Object.keys(flipped.away).length === 11);
+  const lost = teamShapes({ teams: plan.teams, base, possession: 'away', ball: { x: 50, y: 34, owner: 'a7' }, lostBall: true });
+  ok(Object.values(lost.home).every((p) => p.x >= 0 && p.x <= 105));
+});
+
+test('shape: a player zone covers where they play with and without the ball', () => {
+  const { plan, base } = shapeCase();
+  const z = playerZone({ teams: plan.teams, base, id: 'h2' });
+  eq(z.attack.length, 25); eq(z.defend.length, 25);
+  const hA = hull(z.attack);
+  ok(hA.length >= 3, 'zone has an outline');
+  const spanX = Math.max(...z.attack.map((p) => p.x)) - Math.min(...z.attack.map((p) => p.x));
+  ok(spanX > 10, 'fullback covers ground up and down the line');
+});
+
+test('play library: every play works on both flanks in common formations', () => {
+  const ws = makeSampleWorkspace();
+  const forms = ['4-3-3', '4-4-2', '3-5-2', '4-2-3-1', '5-3-2', '3-4-3', '4-1-4-1', '4-3-2-1'];
+  let built = 0;
+  for (const f of forms) {
+    const plan = JSON.parse(JSON.stringify(ws.plans[0]));
+    plan.teams.home = makeTeam('home', f, { name: 'Us' });
+    plan.teams.away.players = separate(plan.teams.away.players, plan.teams.home.players);
+    const sideOf = {};
+    for (const sd of ['home', 'away']) for (const p of plan.teams[sd].players) sideOf[p.id] = sd;
+    for (const def of LIBRARY) for (const flank of ['left', 'right']) {
+      const play = buildLibraryPlay(def.id, plan, { flank });
+      ok(play.steps.length >= 2, `${def.id} has steps`);
+      for (const st of play.steps) for (const a of st.actions) ok(a.from && (a.type !== 'pass' || a.to || a.target), `${f} ${def.id} ${flank}: cast filled`);
+      for (const mode of ['off', 'both']) {
+        const tl = buildTimeline(play, sideOf, { carry: 2, defense: { mode, block: 'mid', press: 'balanced', gk: { home: 'h1', away: 'a1' } } });
+        ok(tl.invalid.size === 0, `${f} ${def.id} ${flank} (${mode}): ${[...tl.invalid.values()].join('; ')}`);
+      }
+      built++;
+    }
+  }
+  ok(built === forms.length * LIBRARY.length * 2);
 });
 
 // ---- playback

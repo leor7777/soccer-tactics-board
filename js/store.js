@@ -10,6 +10,8 @@ import { dist, separate } from './geometry.js';
 import { SYSTEM_BY_ID } from './systems.js';
 import { POSITION_ROLE, roleBase } from './data.js';
 import { buildSetPiece, sampleSetPieces } from './setpieces.js';
+import { effectiveTactics, instructionsFor, teamShapes } from './shape.js';
+import { buildLibraryPlay } from './library.js';
 
 const DOC_KEY = 'workspace-v1'; // single-team data from earlier versions
 const CLUB_KEY = 'club-v1';     // every team the coach manages
@@ -35,7 +37,7 @@ let S = {
     tool: 'select', sel: null, playId: null, step: 0, panel: 'team', teamSide: 'home', drawer: false,
     speed: 1, playing: false, highlight: null, toast: null, viewMenu: false, present: false, flood: null,
     formationAnim: null, scoutId: null, rosterId: null, lastCreated: null, resetMenu: false, plansOpen: false,
-    guide: false, optimizeAt: 0, spPick: null, teamsOpen: false,
+    guide: false, optimizeAt: 0, spPick: null, teamsOpen: false, shape: null, zoneFor: null,
   },
   past: [], future: [], saveState: 'saved',
 };
@@ -356,7 +358,13 @@ export function boardPositions(plan) {
 export function defenseOpts(plan, play, prefs = S.prefs) {
   const gk = {};
   for (const side of ['home', 'away']) gk[side] = plan.teams[side].players.find((p) => p.gk)?.id || null;
-  return { mode: prefs.autoDefense, block: prefs.defBlock, press: prefs.defPress, quality: prefs.defQuality, seed: play?.id || '', gk, setPiece: play?.kind === 'setpiece' };
+  // Each team defends the way its tactics say (block, pressing, players' defensive duties).
+  const bySide = {};
+  for (const side of ['home', 'away']) {
+    const t = effectiveTactics(plan.teams[side]);
+    bySide[side] = { block: t.block, press: t.press, duty: Object.fromEntries(plan.teams[side].players.map((p) => [p.id, instructionsFor(p).def])) };
+  }
+  return { mode: prefs.autoDefense, block: prefs.defBlock, press: prefs.defPress, quality: prefs.defQuality, seed: play?.id || '', gk, bySide, setPiece: play?.kind === 'setpiece' };
 }
 
 const tlCache = new WeakMap();
@@ -546,6 +554,103 @@ export function deletePlay(id) {
     doc.setPieces = doc.setPieces.filter((q) => q.id !== id);
   });
   if (S.ui.playId === id) setUI({ playId: null, step: 0, sel: null });
+}
+
+// ---- Tactics, player instructions and the play library ----------------------
+
+export function updateTactics(side, patch) {
+  commit((doc) => {
+    const team = planOf(doc).teams[side];
+    const cur = team.tactics || {};
+    team.tactics = { ...cur, ...patch, notes: { ...(cur.notes || {}), ...(patch.notes || {}) } };
+  });
+}
+
+export function updateInstr(id, patch) {
+  commit((doc) => {
+    const plan = planOf(doc);
+    const p = plan.teams[teamOfId(plan, id)].players.find((q) => q.id === id);
+    if (!p) return false;
+    const cur = p.instr || {};
+    p.instr = { ...cur, ...patch, notes: { ...(cur.notes || {}), ...(patch.notes || {}) } };
+  });
+}
+
+export function addLibraryPlay(libId, flank = 'left') {
+  const plan = activePlan(S);
+  let play;
+  try { play = buildLibraryPlay(libId, plan, { flank }); } catch (e) { toast(e.message, 'risk'); return; }
+  commit((doc) => { planOf(doc).plays.push(play); });
+  setUI({ playId: play.id, step: 0, sel: null, shape: null, flood: { color: plan.teams.home.primary, at: Date.now() } });
+  toast(`Added "${play.name}". Press play to watch it.`, 'good');
+  return play.id;
+}
+
+// ---- Live shape: pass the ball around and watch both formations respond ------------
+
+export function enterShapeMode() {
+  const plan = activePlan(S);
+  const holder = plan.teams.home.players.find((p) => roleBase(p.role) === 'dm') || plan.teams.home.players.find((p) => !p.gk);
+  const b = { x: holder.x, y: holder.y };
+  setUI({ shape: { possession: 'home', ball: { ...b, owner: holder.id }, lostAt: 0, anim: null }, playId: null, step: 0, sel: null, tool: 'select' });
+}
+
+export const exitShapeMode = () => setUI({ shape: null, zoneFor: null });
+
+// Positions of both teams for the current live-shape ball.
+const shapeCache = { key: null, val: null };
+export function shapePositions(s = S) {
+  const sh = s.ui.shape;
+  if (!sh) return null;
+  const plan = activePlan(s);
+  const key = plan.teams;
+  if (shapeCache.key === key && shapeCache.sh === sh) return shapeCache.val;
+  const val = teamShapes({ teams: plan.teams, base: boardPositions(plan), possession: sh.possession, ball: sh.ball, lostBall: Date.now() - sh.lostAt < 10000 && sh.lostSide === sh.possession });
+  Object.assign(shapeCache, { key, sh, val });
+  return val;
+}
+
+// Move the ball: to a player (pass, or a turnover if it's an opponent) or into space.
+export function shapeMoveBall({ to, point }) {
+  const sh = S.ui.shape;
+  if (!sh) return;
+  const plan = activePlan(S);
+  const side = (id) => (plan.teams.home.players.some((p) => p.id === id) ? 'home' : 'away');
+  const before = shapePositions();
+  const fromPos = sh.ball.owner ? before[side(sh.ball.owner)][sh.ball.owner] : sh.ball;
+  let next;
+  if (to) {
+    const pos = before[side(to)][to];
+    const turnover = side(to) !== sh.possession;
+    next = { ...sh, possession: side(to), ball: { x: pos.x, y: pos.y, owner: to }, lostAt: turnover ? Date.now() : sh.lostAt, lostSide: turnover ? side(to) : sh.lostSide };
+  } else if (point) {
+    // Into space: the nearest player of the team on the ball runs onto it.
+    let best = null, bd = Infinity;
+    for (const p of plan.teams[sh.possession].players) {
+      if (p.gk) continue;
+      const d = dist(before[sh.possession][p.id], point);
+      if (d < bd) { bd = d; best = p.id; }
+    }
+    next = { ...sh, ball: { x: point.x, y: point.y, owner: best } };
+  }
+  if (!next) return;
+  next.anim = { from: fromPos, at: Date.now(), dur: Math.min(900, 260 + dist(fromPos, next.ball) * 14) };
+  setUI({ shape: next });
+  return next;
+}
+
+export function startPlayFromShape() {
+  const sh = S.ui.shape;
+  const pos = shapePositions();
+  if (!sh || !pos) return;
+  const id = uid('play_');
+  const start = { ...pos.home, ...pos.away };
+  commit((doc) => {
+    const p = planOf(doc);
+    p.plays.push({ id, name: `Play ${p.plays.length + 1}`, start: { pos: start, ball: sh.ball.owner ? { owner: sh.ball.owner } : { owner: null, x: sh.ball.x, y: sh.ball.y } }, steps: [newStep()] });
+  });
+  setUI({ shape: null, playId: id, step: 0, sel: null, panel: 'plays' });
+  toast('Play started from this shape. Pick a tool and draw the next move.', 'good');
 }
 
 // ---- Set pieces -----------------------------------------------------------

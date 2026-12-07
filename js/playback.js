@@ -140,8 +140,8 @@ export function buildTimeline(play, sideOf, opts = {}) {
         const { targets, roles, delays } = defendStep({
           side: defSide, ids, gk: def.gk?.[defSide] || null, attackers,
           base: states[0].pos, start: s.pos, end: endPos, ball: endBall, fixed,
-          duration: step.duration || 2, block: def.block, press: def.press,
-          setPiece: !!def.setPiece && k === 0, quality: def.quality, seed: def.seed, step: k,
+          duration: step.duration || 2, block: def.bySide?.[defSide]?.block || def.block, press: def.bySide?.[defSide]?.press || def.press,
+          duty: def.bySide?.[defSide]?.duty, setPiece: !!def.setPiece && k === 0, quality: def.quality, seed: def.seed, step: k,
         });
         for (const id in targets) {
           endPos[id] = targets[id];

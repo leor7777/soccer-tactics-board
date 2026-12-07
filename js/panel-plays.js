@@ -1,5 +1,6 @@
 import { html, useState } from './lib.js';
-import { useStore, activePlan, activePlay, newPlay, selectPlay, renamePlay, duplicatePlay, deletePlay, setUI, setStep } from './store.js';
+import { useStore, activePlan, activePlay, newPlay, selectPlay, renamePlay, duplicatePlay, deletePlay, setUI, setStep, addLibraryPlay } from './store.js';
+import { LIBRARY, LIBRARY_GROUPS } from './library.js';
 import { stop } from './player.js';
 import { ACTIONS } from './data.js';
 import { Icon } from './icons.js';
@@ -11,6 +12,7 @@ export function PlaysPanel() {
   const ui = useStore((s) => s.ui);
 
   return html`<div class="panel-body">
+    <${PlayLibrary} />
     <${Section} title="Plays" aside=${html`<${Btn} size="sm" variant="primary" icon="plus" onClick=${() => newPlay()}>New play<//>`}>
       <button type="button" class=${cx('board-row', !play && 'on')} onClick=${() => { stop(); setUI({ playId: null, step: 0, sel: null }); }}>
         <${Icon} name="layers" size=${18} />
@@ -56,4 +58,33 @@ export function PlaysPanel() {
       <p class="muted small">Each step's actions happen at the same time. Only the player on the ball can pass, dribble or shoot; a pass into space is collected by whoever runs onto it.</p>
     <//>
   </div>`;
+}
+
+// Ready-made patterns that cast your own players and start from your team's shape.
+const CENTRAL = new Set(['third-man', 'through-ball', 'one-two']);
+function PlayLibrary() {
+  const [group, setGroup] = useState('All');
+  const [flank, setFlank] = useState('left');
+  const list = LIBRARY.filter((p) => group === 'All' || p.group === group);
+  return html`<${Section} title=${`Play library (${LIBRARY.length})`}>
+    <p class="muted small">Pick a pattern and it's built for your formation: the right players, starting from your team's shape, with the opponent reacting. Edit it like any play.</p>
+    <div class="row gap-s wrap">
+      <select class="input lib-filter" value=${group} aria-label="Play type" onChange=${(e) => setGroup(e.currentTarget.value)}>
+        ${['All', ...LIBRARY_GROUPS].map((g) => html`<option value=${g}>${g}</option>`)}
+      </select>
+      <div class="seg seg-sm" role="radiogroup" aria-label="Flank">
+        ${[['left', 'Left side'], ['right', 'Right side']].map(([v, l]) => html`<button type="button" role="radio" aria-checked=${String(flank === v)} class=${cx(flank === v && 'on')} onClick=${() => setFlank(v)}><span>${l}</span></button>`)}
+      </div>
+    </div>
+    <ul class="lib-list">
+      ${list.map((p, i) => html`<li style=${`animation-delay:${i * 30}ms`}>
+        <button type="button" class="lib-card" onClick=${() => { stop(); addLibraryPlay(p.id, flank); }}>
+          <span class="lib-group">${p.group}</span>
+          <strong>${p.name}${CENTRAL.has(p.id) ? '' : html`<em>${flank === 'left' ? ' · left' : ' · right'}</em>`}</strong>
+          <small>${p.summary}</small>
+          <span class="lib-add"><${Icon} name="plus" size=${14} />Add to plan</span>
+        </button>
+      </li>`)}
+    </ul>
+  <//>`;
 }

@@ -67,6 +67,9 @@ export function defendStep(o) {
   const bd = depth(B);
   const outfield = o.ids.filter((id) => id !== o.gk && o.start[id]);
   const free = (id) => !o.fixed.has(id);
+  // Per-player defensive duty from the coach: 'press' (first to close down), 'mark'
+  // (picks up runners first), 'hold' (keeps position, never presses or marks), 'zonal'.
+  const duty = (id) => o.duty?.[id] || 'zonal';
   const targets = {}, roles = {};
 
   // ---- Zonal block: keep the shape, shifted toward the ball and squeezed.
@@ -93,12 +96,14 @@ export function defendStep(o) {
   let presser = null;
   if (!o.setPiece) {
     let best = Infinity;
+    let bestRaw = Infinity;
     for (const id of outfield) {
-      if (!free(id)) continue;
-      const d = dist(o.start[id], B);
-      if (d < best) { best = d; presser = id; }
+      if (!free(id) || duty(id) === 'hold') continue;
+      const raw = dist(o.start[id], B);
+      const d = raw - (duty(id) === 'press' ? 8 : 0);
+      if (d < best) { best = d; bestRaw = raw; presser = id; }
     }
-    if (presser && best <= prs.radius) {
+    if (presser && bestRaw <= prs.radius + (duty(presser) === 'press' ? 8 : 0)) {
       const toGoal = unit(B, goal);
       const gapM = B.owner ? q.stop * (0.7 + 0.6 * r(presser, 'stop')) : 0.4 + q.stop * 0.3;
       targets[presser] = { x: B.x + toGoal.x * gapM, y: B.y + toGoal.y * gapM };
@@ -113,11 +118,11 @@ export function defendStep(o) {
     .filter((a) => a.d <= Math.max(line + 18, 30) || (a.moved > 4 && a.d < line + 6))
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
-  const markers = outfield.filter((id) => id !== presser && free(id));
+  const markers = outfield.filter((id) => id !== presser && free(id) && duty(id) !== 'hold');
   if (danger.length && markers.length) {
     const cost = danger.map((a) => markers.map((id) => {
       const dd = dist(o.start[id], a.p);
-      return dd > 26 ? 1e3 : dd;
+      return dd > (duty(id) === 'mark' ? 32 : 26) ? 1e3 : dd * (duty(id) === 'mark' ? 0.6 : 1);
     }));
     const pick = assign(danger.length <= markers.length ? cost : cost.slice(0, markers.length));
     pick.forEach((mi, ai) => {

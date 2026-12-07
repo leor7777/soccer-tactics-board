@@ -1,6 +1,7 @@
 // Floating inspector for the selected player, players or action.
 import { html } from './lib.js';
-import { useStore, activePlan, activePlay, setUI, updatePlayer, updateAction, deleteAction, assignRoster, setBall, timelineFor } from './store.js';
+import { useStore, activePlan, activePlay, setUI, updatePlayer, updateAction, deleteAction, assignRoster, setBall, timelineFor, updateInstr } from './store.js';
+import { DUTIES, FREEDOM, DEF_DUTIES, dutyGroup, instructionsFor } from './shape.js';
 import { POSITIONS, ROLES, ROLE_BY_ID, ACTION_NAMES, PITCH_THEMES } from './data.js';
 import { slotFit, FIT_LOW, topRoles } from './analysis.js';
 import { Icon } from './icons.js';
@@ -75,10 +76,44 @@ function PlayerInspector({ id }) {
         </div>
         ${fit != null && fit < FIT_LOW ? html`<p class="warn-line"><${Icon} name="alert" size=${14} />${linked.name} is a weak fit for ${ROLE_BY_ID[p.role]?.name.toLowerCase()} (${fit}). Best: ${topRoles(linked, 2).map((t) => ROLE_BY_ID[t.role].short).join(', ')}.</p>` : null}
       <//>` : null}
-      <${Field} label="Notes" for="ip-notes"><${TextInput} id="ip-notes" multiline rows=${2} value=${p.notes} maxLength=${280} placeholder="Instructions for this player" onCommit=${(v) => updatePlayer(id, { notes: v })} /><//>
+      <${PlayerInstructions} p=${p} id=${id} />
+      <${Field} label="General notes" for="ip-notes"><${TextInput} id="ip-notes" multiline rows=${2} value=${p.notes} maxLength=${280} placeholder="Anything else for this player" onCommit=${(v) => updatePlayer(id, { notes: v })} /><//>
       ${play && step === 0 && !hasBall ? html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => setBall({ owner: id })}><${Icon} name="ball" size=${16} /><span>Start the play with the ball</span></button>` : null}
       ${hasBall ? html`<p class="muted small"><${Icon} name="ball" size=${14} /> Has the ball at this step.</p>` : null}
     </div>`;
+}
+
+// What this player does: duty with the ball, freedom, job without it, and notes for situations.
+function PlayerInstructions({ p, id }) {
+  const zoneFor = useStore((s) => s.ui.zoneFor);
+  const ins = instructionsFor(p);
+  const group = dutyGroup(p.role);
+  const on = zoneFor === id;
+  return html`<div class="instr">
+    <div class="instr-head"><strong>Instructions</strong>
+      <button type="button" class=${cx('btn btn-sm', on ? 'btn-primary' : 'btn-ghost')} aria-pressed=${String(on)} onClick=${() => setUI({ zoneFor: on ? null : id })}>
+        <${Icon} name="target" size=${15} /><span>${on ? 'Hide' : 'Where they play'}</span>
+      </button>
+    </div>
+    ${on ? html`<p class="zone-legend"><i class="lg good"></i>With the ball <i class="lg bad"></i>Without it</p>` : null}
+    <div class="field"><span class="field-label">With the ball</span>
+      <div class="chips selectable">${DUTIES[group].map(([k, label]) => html`<button type="button" class=${cx('chip', ins.duty === k && 'on')} aria-pressed=${String(ins.duty === k)} onClick=${() => updateInstr(id, { duty: k })}>${label}</button>`)}</div>
+    </div>
+    <div class="field"><span class="field-label">Freedom</span>
+      <${Seg} size="sm" label="Freedom" value=${ins.freedom} onChange=${(v) => updateInstr(id, { freedom: v })} options=${FREEDOM.map(([value, label]) => ({ value, label }))} />
+    </div>
+    ${p.gk ? null : html`<div class="field"><span class="field-label">Without the ball</span>
+      <${Seg} size="sm" wrap label="Defensive job" value=${ins.def} onChange=${(v) => updateInstr(id, { def: v })} options=${DEF_DUTIES.map(([value, label]) => ({ value, label }))} />
+    </div>`}
+    <details class="instr-notes">
+      <summary>Situation notes${Object.values(ins.notes).some(Boolean) ? ' ·' : ''}</summary>
+      ${[['attack', 'When we have the ball'], ['defend', "When they have the ball"], ['setPieces', 'At set pieces']].map(([k, label]) => html`<div class="field">
+        <label class="field-label" for=${`in-${k}-${id}`}>${label}</label>
+        <${TextInput} id=${`in-${k}-${id}`} multiline rows=${2} maxLength=${300} value=${ins.notes[k] || ''} placeholder=${k === 'attack' ? 'e.g. Stay wide, attack the back post on crosses' : k === 'defend' ? 'e.g. Track their 7, never let him turn' : 'e.g. Near post on corners, edge of box on free kicks'}
+          onCommit=${(v) => updateInstr(id, { notes: { [k]: v } })} />
+      </div>`)}
+    </details>
+  </div>`;
 }
 
 function MultiInspector({ ids }) {

@@ -2,6 +2,7 @@ import { html, render, useEffect, useState, useMemo } from './lib.js';
 import {
   init, useStore, getState, activePlan, activePlay, setUI, setPrefs, undo, redo, deleteSelection, timelineFor,
   boardPositions, toast, resetPositions, clearStep, clearPlay, resetView, resetWorkspace, isSetPiece, shapeFor, activeTeam,
+  enterShapeMode, exitShapeMode, startPlayFromShape,
 } from './store.js';
 import { usePB, toggle as togglePlay, jump, stop as stopPlayback, play as startPlay, restart } from './player.js';
 import { Pitch } from './pitch.js';
@@ -222,6 +223,7 @@ function Rail() {
     </div>
     <div class="rail-sep"></div>
     <div class="rail-group" role="toolbar" aria-label="Quick view">
+      <${ShapeBtn} />
       <${IconBtn} icon="zones" label="Zones" kbd="Z" active=${prefs.zones} onClick=${() => setPrefs({ zones: !prefs.zones })} />
       <${IconBtn} icon="ghost" label="Ghost trail" kbd="G" active=${prefs.ghost} onClick=${() => setPrefs({ ghost: !prefs.ghost })} />
       <${IconBtn} icon="flip" label="Flip direction" kbd="F" active=${prefs.flip} onClick=${() => setPrefs({ flip: !prefs.flip })} />
@@ -233,12 +235,39 @@ function Rail() {
   </nav>`;
 }
 
+function ShapeBtn() {
+  const on = useStore((s) => !!s.ui.shape);
+  return html`<${IconBtn} icon="shapeMode" label=${on ? 'Leave live shape' : 'Live shape: pass it around'} kbd="B" active=${on}
+    onClick=${() => { stopPlayback(); on ? exitShapeMode() : enterShapeMode(); }} />`;
+}
+
+// Controls while passing the ball around in live-shape mode.
+function ShapeBar() {
+  const sh = useStore((s) => s.ui.shape);
+  const plan = useStore(activePlan);
+  if (!sh) return null;
+  const team = plan.teams[sh.possession];
+  const carrier = sh.ball.owner ? team.players.find((p) => p.id === sh.ball.owner) : null;
+  return html`<div class="shape-bar" role="region" aria-label="Live shape">
+    <div class="sb-main">
+      <span class="sb-live"><i></i>Live shape</span>
+      <span class="sb-text"><strong>${team.name}</strong> ball${carrier ? html` · ${carrier.name || carrier.label}` : ''}</span>
+    </div>
+    <p class="sb-hint">Tap a teammate to pass, an opponent to lose the ball, or open grass to play it into space.</p>
+    <div class="sb-actions">
+      <button type="button" class="btn btn-ghost btn-sm" onClick=${startPlayFromShape}><${Icon} name="pen" size=${15} /><span>Start a play from here</span></button>
+      <button type="button" class="btn btn-primary btn-sm" onClick=${exitShapeMode}><span>Done</span></button>
+    </div>
+  </div>`;
+}
+
 function ShadesBadge() {
   const plan = useStore(activePlan);
   const play = useStore(activePlay);
   const step = useStore((s) => s.ui.step);
   const on = useStore((s) => s.prefs.shades);
   const playing = useStore((s) => s.ui.playing);
+  const shapeOn = useStore((s) => !!s.ui.shape);
   const best = useMemo(() => {
     if (!on || isSetPiece(play)) return null;
     const pos = play ? timelineFor(plan, play, 2.6).states[step]?.pos || play.start.pos : boardPositions(plan);
@@ -246,7 +275,7 @@ function ShadesBadge() {
     const top = shadesOf(pts, SYSTEMS, 'home', 1)[0];
     return top && top.similarity >= 70 ? top : null;
   }, [on, plan, play, step]);
-  if (!best || playing) return null;
+  if (!best || playing || shapeOn) return null;
   return html`<button type="button" key=${best.system.id} class="shades-badge" onClick=${() => setUI({ panel: 'team', teamSide: 'home', drawer: true })}>
     <span class="sb-eyebrow">Shades of</span>
     <span class="sb-name">${best.system.name}</span>
@@ -350,6 +379,8 @@ const GUIDE = [
   { icon: 'pass', title: 'Draw a play', text: 'Pick a tool on the left and drag from a player. Arrows in the same step happen together; add steps below the pitch.' },
   { icon: 'play', title: 'Play it back', text: 'Press play for smooth, camera-following playback, or Present to show it full screen to the team.' },
   { icon: 'wand', title: 'Plan for the opponent', text: 'Rate your squad and the opponent, then Optimize formation ranks every shape with a suggested lineup.' },
+  { icon: 'shapeMode', title: 'Pass it around', text: 'Live shape (B): tap players to move the ball and watch both formations shift. Set team tactics and each player\'s duty to change how they move.' },
+  { icon: 'list', title: 'Play library', text: 'Twelve ready-made patterns (overlaps, third-man runs, switches, counters and more) built for your formation, left or right side.' },
   { icon: 'shield', title: 'Defenders react', text: 'With auto defense on, the team without the ball shifts, presses and tracks runners every step. Tune it in View options.' },
   { icon: 'flag', title: 'Save set pieces', text: 'Corners, free kicks from any spot, long throws and more, saved once and ready in every game plan.' },
   { icon: 'restart', title: 'Reset any time', text: 'The Reset button puts players back in shape or clears a play. Undo (⌘Z) works for every change.' },
@@ -460,6 +491,7 @@ function App() {
       if (e.key === 'Escape') {
         if (s.ui.present) { stopPlayback(); setUI({ present: false }); return; }
         if (s.ui.sel) { setUI({ sel: null }); return; }
+        if (s.ui.shape) { exitShapeMode(); return; }
         if (s.ui.drawer) { setUI({ drawer: false }); return; }
         setUI({ tool: 'select' });
         return;
@@ -475,6 +507,7 @@ function App() {
       else if (k === 'h') setPrefs({ area: s.prefs.area === 'full' ? 'attack' : 'full' });
       else if (k === 'a') setPrefs({ autoDefense: s.prefs.autoDefense === 'off' ? 'both' : 'off' });
       else if (k === 'x') setPrefs({ spaceMap: !s.prefs.spaceMap });
+      else if (k === 'b') { stopPlayback(); s.ui.shape ? exitShapeMode() : enterShapeMode(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -490,6 +523,7 @@ function App() {
         <${Pitch} presenting=${present} />
         ${present ? null : html`<${ShadesBadge} />`}
         ${present ? null : html`<${BoardHint} />`}
+        ${present ? null : html`<${ShapeBar} />`}
         <${FormationStamp} />
         <${Caption} />
         <${Flood} />

@@ -4,14 +4,15 @@
 import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, useReducer } from './lib.js';
 import {
   useStore, getState, activePlan, activePlay, timelineFor, boardPositions, playerIndex, sideMap,
-  setUI, movePlayers, addAction, updateAction, setBall, toast, newPlay, defenseOpts,
+  setUI, movePlayers, addAction, updateAction, setBall, toast, newPlay, defenseOpts, shapePositions, shapeMoveBall,
 } from './store.js';
 import { usePB, stop as stopPlayback, useTicker } from './player.js';
 import {
   PITCH, viewMatrix, invertM, applyM, viewBox, makePath, pathD, arrowHead, handlePoint, curveFromHandle,
   clampToPitch, dist, zoneRect, clamp, lerpPt, lerp, ease,
 } from './geometry.js';
-import { buildTimeline, frameAt, RECEIVE_RADIUS, BALL_ACTIONS } from './playback.js';
+import { buildTimeline, frameAt, RECEIVE_RADIUS, BALL_ACTIONS, carryPoint } from './playback.js';
+import { playerZone, hull } from './shape.js';
 import { PITCH_THEMES, ACTION_LINE, ACTION_NAMES } from './data.js';
 import { zoneCounts, slotFit, FIT_LOW } from './analysis.js';
 import { inkOn, alpha, luminance } from './ui.js';
@@ -201,6 +202,38 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
   }
   if (drag?.type === 'move' && tl && k > 0) pos = { ...pos, ...drag.moves };
 
+  // Live shape: both teams take up their positions for where the ball is.
+  const shapeMode = !tl && ui.shape;
+  const sAnim = shapeMode ? ui.shape.anim : null;
+  useTicker(sAnim ? sAnim.at + sAnim.dur + 60 : 0);
+  if (shapeMode) {
+    const sp = shapePositions();
+    pos = { ...sp.home, ...sp.away };
+    const sb = ui.shape.ball;
+    const rest = sb.owner && pos[sb.owner] ? carryPoint(pos[sb.owner], sides[sb.owner], carry) : { x: sb.x, y: sb.y };
+    const u = sAnim ? clamp((Date.now() - sAnim.at) / sAnim.dur, 0, 1) : 1;
+    if (u < 1) {
+      const e = 1 - Math.pow(1 - u, 1.7);
+      const len = dist(sAnim.from, rest);
+      ball = { ...lerpPt(sAnim.from, rest, e), z: len > 26 ? Math.min(8, len / 5) * 4 * e * (1 - e) : 0, owner: null, moving: true };
+    } else ball = { ...rest, z: 0, owner: sb.owner, moving: false };
+  }
+  useEffect(() => {
+    if (!sAnim || !prefs.sound) return;
+    const far = sAnim.dur > 650;
+    sfx.kick(far ? 'lofted' : 'ground');
+    const t = setTimeout(() => sfx.touch(), sAnim.dur);
+    return () => clearTimeout(t);
+  }, [sAnim?.at]);
+
+  // "Where they play": the area a player covers with and without the ball.
+  const zoneFor = ui.zoneFor;
+  const zonePolys = useMemo(() => {
+    if (!zoneFor || !idx[zoneFor]) return null;
+    const z = playerZone({ teams: plan.teams, base: boardPositions(plan), id: zoneFor });
+    return { attack: hull(z.attack), defend: hull(z.defend) };
+  }, [zoneFor, plan.teams]);
+
   const live = pb.active;
   const moving = pb.active && pb.phase === 'move';
   const V = (p) => applyM(M, p);
@@ -351,6 +384,12 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
     const hit = el?.dataset.hit || null;
     const id = el?.dataset.id || null;
     const p = toPitch(e);
+    // Live shape: tap a player to give them the ball, or anywhere to play it into space.
+    if (shapeMode) {
+      if (hit === 'player') { if (id !== ui.shape.ball.owner) shapeMoveBall({ to: id }); }
+      else if (!hit || hit === 'pitch') shapeMoveBall({ point: clampToPitch(p) });
+      return;
+    }
     svg.current.setPointerCapture?.(e.pointerId);
     dragRef.current = { pointerId: e.pointerId, hit, id, start: p, cx: e.clientX, cy: e.clientY, moved: false, tool: ui.tool };
 
@@ -739,7 +778,7 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
     const br = R * 0.4;
     const lift = (ball.z || 0) * 0.62;
     const scale = 1 + (ball.z || 0) * 0.05;
-    ballEl = html`<g class=${'ballg' + (drag?.type === 'ball' ? ' dragging' : '')} data-hit=${!live && k === 0 && play ? 'ball' : null}
+    ballEl = html`<g class=${'ballg' + (drag?.type === 'ball' ? ' dragging' : '') + (shapeMode ? ' shape-ball' : '')} data-hit=${!live && k === 0 && play ? 'ball' : null}
       style=${`transform:translate(${f2(v.x)}px,${f2(v.y)}px)`}>
       <ellipse cx="0" cy=${br * 0.55} rx=${br * (1.05 - Math.min(0.5, (ball.z || 0) / 16))} ry=${br * 0.45} fill="#000" opacity=${0.35 - Math.min(0.2, (ball.z || 0) / 30)} />
       <g style=${`transform:translate(0px,${f2(-lift)}px) scale(${f2(scale)}) rotate(${Math.round((ball.x * 61 + ball.y * 47) % 360)}deg)`}>
@@ -794,6 +833,10 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
         ${ghosts.map((gh) => html`<line x1=${f2(gh.a.x)} y1=${f2(gh.a.y)} x2=${f2(gh.b.x)} y2=${f2(gh.b.y)} stroke=${theme.ghost} stroke-width="0.14" stroke-dasharray="0.4 0.5" />`)}
         ${shapeLines.length ? html`<g class="shape-lines">${shapeLines}</g>` : null}
         ${spaceEls ? html`<g class="space-map">${spaceEls}</g>` : null}
+        ${zonePolys ? html`<g class="player-zone">
+          ${zonePolys.defend.length > 2 ? html`<polygon points=${zonePolys.defend.map((q) => `${f2(q.x)},${f2(q.y)}`).join(' ')} fill=${theme.zoneBad} fill-opacity="0.18" stroke=${theme.zoneBad} stroke-width="0.3" stroke-dasharray="0.8 0.5" />` : null}
+          ${zonePolys.attack.length > 2 ? html`<polygon points=${zonePolys.attack.map((q) => `${f2(q.x)},${f2(q.y)}`).join(' ')} fill=${theme.zoneGood} fill-opacity="0.2" stroke=${theme.zoneGood} stroke-width="0.3" />` : null}
+        </g>` : null}
         ${autoLines.length ? html`<g class="auto-lines">${autoLines}</g>` : null}
         <g class="lines">${fading.map(renderLine)}${lines.map(renderLine)}</g>
       </g>

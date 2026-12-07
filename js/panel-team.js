@@ -8,6 +8,8 @@ import { SYSTEMS, SYSTEM_GROUPS } from './systems.js';
 import { shadesOf } from './analysis.js';
 import { Icon } from './icons.js';
 import { Seg, Field, TextInput, ColorInput, Section, MiniShape, Btn, ConfirmBtn, Toggle, cx, inkOn, showColor } from './ui.js';
+import { TACTIC_OPTIONS, SITUATIONS, tacticsOf } from './shape.js';
+import { updateTactics, enterShapeMode } from './store.js';
 
 export function TeamPanel() {
   const plan = useStore(activePlan);
@@ -27,6 +29,7 @@ export function TeamPanel() {
       <${Icon} name="pen" size=${16} class="team-head-pen" />
     </div>
     <${ShapeLibrary} side=${side} />
+    <${TacticsEditor} side=${side} />
     <${KitEditor} side=${side} />
     <${PlayerList} side=${side} />
   </div>`;
@@ -209,6 +212,31 @@ function SystemList({ side, open, setOpen, current }) {
       })}
     </ul>
   </div>`;
+}
+
+// Team instructions: how this side plays with and without the ball, in transition,
+// at goal kicks, in each game state, plus notes for key situations.
+function TacticsEditor({ side }) {
+  const plan = useStore(activePlan);
+  const t = tacticsOf(plan.teams[side]);
+  const row = (key, label) => html`<div class="tac-row"><span class="tac-label">${label}</span>
+    <${Seg} size="sm" label=${label} value=${t[key]} onChange=${(v) => updateTactics(side, { [key]: v })} options=${TACTIC_OPTIONS[key].map(([value, l]) => ({ value, label: l }))} /></div>`;
+  return html`<${Section} title="Tactics" aside=${html`<${Btn} size="sm" icon="ball" onClick=${() => enterShapeMode()}>See it live<//>`}>
+    <p class="muted small">These shape where everyone stands as the ball moves, and how the team defends in plays. Each player's own duty is in their profile: tap a player on the pitch.</p>
+    <div class="tac-group"><h4>Game state</h4>${row('state', 'Right now we are')}</div>
+    <div class="tac-group"><h4>With the ball</h4>${row('width', 'Width')}${row('push', 'Push up')}${row('buildUp', 'Build-up')}</div>
+    <div class="tac-group"><h4>Without the ball</h4>${row('block', 'Defensive block')}${row('press', 'Pressing')}</div>
+    <div class="tac-group"><h4>Transitions</h4>${row('onLose', 'When we lose it')}${row('onWin', 'When we win it')}</div>
+    <div class="tac-group"><h4>Goal kicks</h4>${row('ourGoalKick', 'Ours')}${row('theirGoalKick', 'Theirs')}</div>
+    <details class="instr-notes">
+      <summary>Situation notes${Object.values(t.notes).some(Boolean) ? ' ·' : ''}</summary>
+      ${SITUATIONS.map((sit) => html`<div class="field">
+        <label class="field-label" for=${`tn-${side}-${sit.id}`}>${sit.title}</label>
+        <${TextInput} id=${`tn-${side}-${sit.id}`} multiline rows=${2} maxLength=${500} value=${t.notes[sit.id] || ''} placeholder="What the team does here"
+          onCommit=${(v) => updateTactics(side, { notes: { [sit.id]: v } })} />
+      </div>`)}
+    </details>
+  <//>`;
 }
 
 function KitEditor({ side }) {

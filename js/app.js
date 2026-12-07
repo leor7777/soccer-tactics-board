@@ -174,13 +174,10 @@ function ViewMenu() {
       <div class="pop-grid">
         <span class="pop-label">Reacts</span>
         <${Seg} size="sm" label="Auto defense" value=${p.autoDefense} onChange=${(v) => setPrefs({ autoDefense: v })} options=${[{ value: 'both', label: 'Both teams' }, { value: 'opponent', label: 'Opponent' }, { value: 'off', label: 'Off' }]} />
-        <span class="pop-label">Block</span>
-        <${Seg} size="sm" label="Defensive block" value=${p.defBlock} onChange=${(v) => setPrefs({ defBlock: v })} options=${[{ value: 'low', label: 'Low' }, { value: 'mid', label: 'Mid' }, { value: 'high', label: 'High' }]} />
-        <span class="pop-label">Pressing</span>
-        <${Seg} size="sm" label="Pressing" value=${p.defPress} onChange=${(v) => setPrefs({ defPress: v })} options=${[{ value: 'passive', label: 'Passive' }, { value: 'balanced', label: 'Balanced' }, { value: 'aggressive', label: 'Aggressive' }]} />
         <span class="pop-label">Quality</span>
         <${Seg} size="sm" label="Defense quality" value=${p.defQuality} onChange=${(v) => setPrefs({ defQuality: v })} options=${[{ value: 'sharp', label: 'Sharp', title: 'Well drilled: few mistakes, little space' }, { value: 'realistic', label: 'Realistic', title: 'Late reactions and the odd lost runner' }, { value: 'sloppy', label: 'Sloppy', title: 'Slow, disorganized, lots of space' }]} />
       </div>
+      <p class="muted small">Block height and pressing are set for each team in Team → Tactics.</p>
       <${Toggle} id="vm-space" label="Space map" hint="Shade the area each team reaches first" checked=${p.spaceMap} onChange=${(v) => setPrefs({ spaceMap: v })} />
       <${Toggle} id="vm-auto" label="Show defensive reactions" hint="Faint arrows for automatic movement" checked=${p.showAuto} onChange=${(v) => setPrefs({ showAuto: v })} />
     </div>

@@ -14,7 +14,7 @@ It runs in any modern browser on a laptop, tablet or phone. There's nothing to i
 - **Play library.** Twelve ready-made patterns (overlaps, third-man runs, switches of play, through balls, one-twos, cut-backs, counters, playing out against a press) built for your formation, down either side.
 - **Live shape.** Press **B**, then tap players to pass it around: both formations shift as the ball moves, following your team tactics and each player's duty.
 - **Tactics and instructions.** Team settings for width, pushing up, build-up, block, pressing, transitions, goal kicks and game state (level, protecting a lead, chasing). Each player gets a duty (overlap, invert, cut inside, run in behind, drop to link…), freedom, a defensive job, situation notes and a "where they play" map.
-- **Automatic defense.** The team without the ball shifts, presses and tracks runners every step, with realistic mistakes, so there's still space to attack. Tune the block height, pressing and quality under View.
+- **Automatic defense.** The team without the ball shifts, presses and tracks runners every step, with realistic mistakes, so there's still space to attack. Each team's block and pressing come from its tactics; defense quality is under View.
 - **Set pieces.** Corners, free kicks from any spot, long throws, penalties, kick-offs and goal kicks, saved once and ready in every game plan.
 - **Present.** Full-screen playback with captions, sound and a camera that follows the ball, for showing the team.
 - **Plan for the opponent.** Rate your players and the opponent, then **Optimize formation** ranks every shape with a suggested lineup.

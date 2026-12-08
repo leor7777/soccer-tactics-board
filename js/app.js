@@ -153,7 +153,7 @@ function ViewMenu() {
     </div>
     <div class="pop-grid">
       <span class="pop-label">Playback</span>
-      <${Seg} size="sm" label="Playback style" value=${p.playStyle} onChange=${(v) => setPrefs({ playStyle: v })} options=${[{ value: 'flow', label: 'Flow', title: 'Continuous movement from step to step' }, { value: 'coach', label: 'Coach', title: 'Pause, show the arrows, then move' }]} />
+      <${Seg} size="sm" label="Playback style" value=${p.playStyle} onChange=${(v) => setPrefs({ playStyle: v })} options=${[{ value: 'flow', label: 'Flow', title: 'The whole play runs as one movement, no stops between steps' }, { value: 'coach', label: 'Coach', title: 'Step by step: pause, show the arrows, then move' }]} />
       <span class="pop-label">Camera</span>
       <${Seg} size="sm" label="Camera" value=${p.camera} onChange=${(v) => setPrefs({ camera: v })} options=${[{ value: 'follow', label: 'Follow the ball' }, { value: 'off', label: 'Fixed' }]} />
       <span class="pop-label">Orientation</span>
@@ -195,7 +195,7 @@ function ViewMenu() {
       <${Toggle} id="vm-fx" label="Impact effects" hint="Kick rings, goal burst, camera shake" checked=${p.fx} onChange=${(v) => setPrefs({ fx: v })} />
       <${Toggle} id="vm-slow" label="Slow motion on shots" checked=${p.slowmo} onChange=${(v) => setPrefs({ slowmo: v })} />
       <${Toggle} id="vm-trail" label="Motion trails" hint="Ball trail and player streaks" checked=${p.trail} onChange=${(v) => setPrefs({ trail: v })} />
-      <${Toggle} id="vm-draw" label="Draw arrows in during playback" checked=${p.drawOn} onChange=${(v) => setPrefs({ drawOn: v })} />
+      <${Toggle} id="vm-draw" label="Draw arrows in during Coach playback" checked=${p.drawOn} onChange=${(v) => setPrefs({ drawOn: v })} />
       <${Toggle} id="vm-shape" label="Team shape lines" hint="Connect each team's defense, midfield and attack" checked=${p.shapeLines} onChange=${(v) => setPrefs({ shapeLines: v })} />
       <${Toggle} id="vm-flip" label="Flip attacking direction" checked=${p.flip} onChange=${(v) => setPrefs({ flip: v })} />
       <${Toggle} id="vm-away" label="Show opponent" checked=${p.showAway} onChange=${(v) => setPrefs({ showAway: v })} />
@@ -303,6 +303,12 @@ function Caption() {
   const k = pb.active ? pb.step : getState().ui.step;
   const st = play.steps[k];
   if (!st) return null;
+  // Flowing playback is one movement: only show what the coach wrote, no step count.
+  const flowLive = pb.active && getState().prefs.playStyle !== 'coach';
+  if (flowLive) {
+    if (!st.caption) return null;
+    return html`<div class="caption-card cc-flow" key=${st.caption} aria-live="polite"><span class="cc-text">${st.caption}</span></div>`;
+  }
   return html`<div class="caption-card" key=${k} aria-live="polite">
     <span class="cc-step tnum">${String(k + 1).padStart(2, '0')}<small>/${String(play.steps.length).padStart(2, '0')}</small></span>
     <span class="cc-text">${st.caption || `Step ${k + 1}`}</span>

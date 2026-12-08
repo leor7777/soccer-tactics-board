@@ -486,12 +486,47 @@ test('flow playback: continuous runs do not stop at step boundaries', () => {
   const v = (k, t, flow) => { const p = frameAt(t2, k, t, { flow }).pos.a, q = frameAt(t2, k, t + 0.005, { flow }).pos.a; return Math.hypot(p.x - q.x, p.y - q.y); };
   ok(v(0, 0.99, true) > 0.05 && v(1, 0.0, true) > 0.05, 'keeps moving through the boundary in flow mode');
   ok(v(0, 0.994, false) < 0.02, 'eases to a stop in coach mode');
-  // A single run (no follow-up) still slows near the end in flow mode, but never stops dead.
-  const one = { start: { pos: { a: { x: 10, y: 10 } }, ball: { owner: null, x: 50, y: 50 } }, steps: [{ actions: [{ id: 'r', type: 'run', from: 'a', target: { x: 40, y: 10 } }] }] };
-  const t3 = buildTimeline(one, { a: 'home' }, { carry: 2 });
-  const sp1 = (t, flow) => { const p = frameAt(t3, 0, t, { flow }).pos.a, q = frameAt(t3, 0, t + 0.005, { flow }).pos.a; return Math.hypot(p.x - q.x, p.y - q.y); };
-  ok(sp1(0.99, true) > sp1(0.99, false) && sp1(0.5, true) > sp1(0.99, true), 'flow: shorter dip at the end of a step');
+  // Speed (m/s) matches on both sides of the boundary: one continuous movement.
+  const ms = (k, t) => v(k, t, true) / 0.005 / 2;
+  const before = ms(0, 0.995), after = ms(1, 0);
+  ok(Math.abs(before - after) / after < 0.08, `speed carries through: ${before.toFixed(2)} vs ${after.toFixed(2)} m/s`);
+  // A full reversal stops the player instead of snapping round.
+  const rev = { start: { pos: { a: { x: 10, y: 10 } }, ball: { owner: null, x: 50, y: 50 } }, steps: [
+    { actions: [{ id: 'r1', type: 'run', from: 'a', target: { x: 30, y: 10 } }] },
+    { actions: [{ id: 'r2', type: 'run', from: 'a', target: { x: 10, y: 10 } }] }] };
+  const t4 = buildTimeline(rev, { a: 'home' }, { carry: 2 });
+  const vr = frameAt(t4, 0, 0.995, { flow: true }).pos.a, vr2 = frameAt(t4, 0, 1, { flow: true }).pos.a;
+  ok(Math.hypot(vr.x - vr2.x, vr.y - vr2.y) < 0.01, 'reversal eases to a stop');
+  // Runs never step backwards along their path.
+  for (const st of tl.steps) for (const id in st.paths) {
+    let prev = -1;
+    for (let i = 0; i <= 40; i++) {
+      const k = tl.steps.indexOf(st), p = frameAt(tl, k, i / 40, { flow: true }).pos[id];
+      const d = Math.hypot(p.x - st.paths[id].path.p0.x, p.y - st.paths[id].path.p0.y);
+      ok(d >= prev - 1e-6 || st.paths[id].path.len < 1, `monotone ${id}`);
+      prev = d;
+    }
+  }
   near(frameAt(t2, 0, 1, { flow: true }).pos.a.x, 30, 1e-9);
+});
+
+test('flow playback: the whole play is continuous (positions and ball) at every boundary', () => {
+  const { plan, sideOf: so, defense } = defenseCase();
+  for (const pl of [play, plan.plays[0]]) {
+    const tl = buildTimeline(pl, pl === play ? sideOf : so, { carry: 2, defense: pl === play ? undefined : defense });
+    for (let k = 0; k < tl.steps.length - 1; k++) {
+      const a = frameAt(tl, k, 1, { flow: true }), b = frameAt(tl, k + 1, 0, { flow: true });
+      for (const id in a.pos) near(Math.hypot(a.pos[id].x - b.pos[id].x, a.pos[id].y - b.pos[id].y), 0, 1e-6, `pos ${id} @${k}`);
+      near(Math.hypot(a.ball.x - b.ball.x, a.ball.y - b.ball.y), 0, 0.01, `ball @${k}`);
+    }
+    // The ball leaves the passer's feet with no jump at the kick.
+    tl.steps.forEach((st, k) => {
+      const g = st.ballGeo;
+      if (!g || g.kind === 'dribble' || g.loose) return;
+      const a = frameAt(tl, k, g.td, { flow: true }).ball, b = frameAt(tl, k, g.td + 0.002, { flow: true }).ball;
+      ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.4, `kick jump ${k}`);
+    });
+  }
 });
 
 test('set piece: loose ball is kicked from its spot', () => {

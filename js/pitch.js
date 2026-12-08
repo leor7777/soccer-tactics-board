@@ -519,7 +519,10 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
   const selPlayers = new Set(ui.sel?.kind === 'player' ? [ui.sel.id] : ui.sel?.kind === 'players' ? ui.sel.ids : []);
 
   const lines = [];
-  if (step && tl) {
+  // Flowing playback is one continuous movement: the step arrows are for building
+  // the play, so they stay off while it runs.
+  const flowLive = live && flow;
+  if (step && tl && !flowLive) {
     step.actions.forEach((a, i) => {
       if (!idx[a.from]) return;
       if (sides[a.from] === 'away' && !showAway) return;
@@ -541,17 +544,6 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
     });
   }
 
-  // In flowing playback the previous step's arrows fade out as the new ones draw in.
-  const fading = [];
-  if (live && flow && k > 0 && pb.t < 0.22 && pPlay) {
-    const prevTl = tl;
-    pPlay.steps[k - 1].actions.forEach((a, i) => {
-      if (!idx[a.from] || (sides[a.from] === 'away' && !showAway) || (sides[a.from] === 'home' && !showHome)) return;
-      const g = geometryFor(a, prevTl, k - 1, prevTl.states[k].pos, R);
-      if (g && g.path.len >= 0.3) fading.push({ a, g, prog: 1, done: 1, i, fade: 1 - pb.t / 0.22 });
-    });
-  }
-
   // Space map: shade the area each team would reach first.
   let spaceEls = null;
   if (prefs.spaceMap) {
@@ -564,7 +556,7 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
 
   // Automatic defensive reactions, drawn as faint arrows.
   const autoLines = [];
-  if (tl && prefs.showAuto && tl.steps[k] && prefs.autoDefense !== 'off') {
+  if (tl && prefs.showAuto && tl.steps[k] && prefs.autoDefense !== 'off' && !flowLive) {
     for (const [id, m] of Object.entries(tl.steps[k].paths)) {
       if (!m.auto || !(sides[id] === 'home' ? showHome : showAway) || m.path.len < 1) continue;
       const prog = live && flow && prefs.drawOn ? ease.outCubic(clamp((pb.t - 0.05) / 0.2, 0, 1)) : 1;
@@ -652,12 +644,22 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
   const streaks = [];
   if (live && tl && tl.steps[k]) {
     const paths = tl.steps[k].paths;
-    const fA = prefs.trail && moving ? frameAt(tl, k, Math.max(0, pb.t - 0.035), { flow }) : null;
-    const fB = prefs.trail && moving ? frameAt(tl, k, Math.max(0, pb.t - 0.075), { flow }) : null;
+    // A moment earlier, reaching back into the previous step so streaks don't reset.
+    const back = (sec) => {
+      const dur = tl.steps[k].duration || 2;
+      let t = pb.t - sec / dur;
+      if (t >= 0 || !flow || k === 0) return frameAt(tl, k, Math.max(0, t), { flow });
+      return frameAt(tl, k - 1, Math.max(0, 1 + (t * dur) / (tl.steps[k - 1].duration || 2)), { flow });
+    };
+    const fA = prefs.trail && moving ? back(0.075) : null;
+    const fB = prefs.trail && moving ? back(0.15) : null;
     for (const id in paths) {
       const m = paths[id];
-      const u = clamp((pb.t - m.delay) / Math.max(0.05, 1 - m.delay), 0, 1);
-      lift[id] = Math.sin(Math.PI * u) * (m.cin || m.cout ? 0.06 : 0.09);
+      const d = flow && m.flow ? m.flow.d : m.delay;
+      const u = clamp((pb.t - d) / Math.max(0.05, 1 - d), 0, 1);
+      lift[id] = flow && m.flow
+        ? 0.08 * (m.flow.m0 > 0 ? 1 : Math.sin((Math.PI / 2) * Math.min(1, 2 * u))) * (m.flow.m1 > 0 ? 1 : Math.sin((Math.PI / 2) * Math.min(1, 2 * (1 - u))))
+        : Math.sin(Math.PI * u) * 0.09;
       if (fA && u > 0 && u < 1 && (sides[id] === 'home' ? showHome : showAway)) {
         const a = V(fB.pos[id]), b = V(fA.pos[id]), c = V(pos[id]);
         if (Math.hypot(c.x - a.x, c.y - a.y) > 0.4) {
@@ -838,7 +840,7 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
           ${zonePolys.attack.length > 2 ? html`<polygon points=${zonePolys.attack.map((q) => `${f2(q.x)},${f2(q.y)}`).join(' ')} fill=${theme.zoneGood} fill-opacity="0.2" stroke=${theme.zoneGood} stroke-width="0.3" />` : null}
         </g>` : null}
         ${autoLines.length ? html`<g class="auto-lines">${autoLines}</g>` : null}
-        <g class="lines">${fading.map(renderLine)}${lines.map(renderLine)}</g>
+        <g class="lines">${lines.map(renderLine)}</g>
       </g>
       ${zones ? html`<g class="zone-labels">${zones.map((z) => {
         const r = zoneRect(z.index);

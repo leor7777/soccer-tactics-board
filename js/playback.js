@@ -154,30 +154,58 @@ export function buildTimeline(play, sideOf, opts = {}) {
     states.push({ pos: endPos, ball: endBall });
   });
 
-  // Mark runs that continue from one step into the next, so flowing playback
-  // keeps those players moving through the step boundary instead of stopping.
-  steps.forEach((st, k) => {
-    for (const pid in st.paths) {
-      const m = st.paths[pid];
-      const prev = steps[k - 1]?.paths[pid];
-      const next = steps[k + 1]?.paths[pid];
-      m.cin = !!prev && m.delay === 0;
-      m.cout = !!next && next.delay === 0;
-    }
-  });
+  // Flowing playback treats the whole play as one movement: every run keeps its
+  // speed through the step boundaries, so steps only exist while building the play.
+  flowPass(steps);
 
   return { states, steps, invalid, carry, sideOf };
 }
 
-// Easing for a run. Continuous runs keep their speed across step boundaries.
-function moveEase(u, m, flow) {
-  if (!flow) return ease.inOutSine(u);
-  // Flowing playback: soften the slow-down at each end so steps run together with
-  // only a short dip between them.
-  if (!m.cin && !m.cout) return 0.62 * ease.inOutSine(u) + 0.38 * u;
-  if (m.cin && m.cout) return u;
-  if (m.cin) return Math.sin((u * Math.PI) / 2);
-  return 1 - Math.cos((u * Math.PI) / 2);
+// Speed (m/s) a player carries from run a into run b. Sharp turns slow them down,
+// a full reversal stops them.
+function joinSpeed(a, Da, b, Db) {
+  if (a.path.len < 0.3 || b.path.len < 0.3) return 0;
+  const va = a.path.len / ((1 - a.flow.d) * Da), vb = b.path.len / ((1 - b.flow.d) * Db);
+  const ta = a.path.tangentAt(1), tb = b.path.tangentAt(0);
+  const cos = clamp(ta.x * tb.x + ta.y * tb.y, -1, 1);
+  return ((2 * va * vb) / (va + vb)) * ((1 + cos) / 2);
+}
+
+function flowPass(steps) {
+  steps.forEach((st, k) => {
+    for (const pid in st.paths) {
+      const m = st.paths[pid];
+      // A defender already on the move doesn't stop to "react" again.
+      m.flow = { d: m.auto && steps[k - 1]?.paths[pid] ? 0 : m.delay, m0: 0, m1: 0 };
+    }
+  });
+  steps.forEach((st, k) => {
+    for (const pid in st.paths) {
+      const m = st.paths[pid];
+      const prev = steps[k - 1]?.paths[pid], next = steps[k + 1]?.paths[pid];
+      const vIn = prev && m.flow.d === 0 ? joinSpeed(prev, steps[k - 1].duration, m, st.duration) : 0;
+      const vOut = next && next.flow.d === 0 ? joinSpeed(m, st.duration, next, steps[k + 1].duration) : 0;
+      // Speeds as slopes of "fraction of the run" per "fraction of the step".
+      const sc = ((1 - m.flow.d) * st.duration) / Math.max(0.3, m.path.len);
+      let m0 = vIn * sc, m1 = vOut * sc;
+      // Keep the run monotone (no stepping backwards).
+      const r = Math.hypot(m0, m1);
+      if (r > 3) { m0 *= 3 / r; m1 *= 3 / r; }
+      m.flow.m0 = m0; m.flow.m1 = m1;
+    }
+  });
+}
+
+// Cubic Hermite: s(0)=0, s(1)=1 with start/end slopes m0, m1.
+const hermite = (u, m0, m1) => {
+  const u2 = u * u, u3 = u2 * u;
+  return (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) + (u3 - u2) * m1;
+};
+
+// How far along its run (0..1) a player is at step time t.
+export function runAt(m, t, flow) {
+  if (!flow || !m.flow) return ease.inOutSine(local(t, m.delay));
+  return clamp(hermite(local(t, m.flow.d), m.flow.m0, m.flow.m1), 0, 1);
 }
 
 function normBall(ball, pos) {
@@ -195,7 +223,7 @@ export function frameAt(tl, k, t, opts = {}) {
   const pos = {};
   for (const pid in s.pos) {
     const m = st.paths[pid];
-    pos[pid] = m ? m.path.at(moveEase(local(t, m.delay), m, opts.flow)) : s.pos[pid];
+    pos[pid] = m ? m.path.at(runAt(m, t, opts.flow)) : s.pos[pid];
   }
 
   const g = st.ballGeo;
@@ -203,8 +231,9 @@ export function frameAt(tl, k, t, opts = {}) {
   if (!g) {
     ball = ballRest(tl, s, pos);
   } else if (g.kind === 'dribble') {
-    const u = local(t, g.delay);
-    const e = moveEase(u, tl.steps[k].paths[g.owner], opts.flow);
+    const om = tl.steps[k].paths[g.owner];
+    const u = local(t, opts.flow && om.flow ? om.flow.d : g.delay);
+    const e = runAt(om, t, opts.flow);
     const p = pos[g.owner];
     const dir = g.path.tangentAt(e);
     const sign = attackSign(tl.sideOf[g.owner]);
@@ -228,7 +257,14 @@ export function frameAt(tl, k, t, opts = {}) {
       const u = (t - g.td) / (g.ta - g.td);
       // Struck balls leave fast and slow down; shots barely slow at all.
       const e = g.kind === 'shot' ? ease.outQuad(u) : 1 - Math.pow(1 - u, 1.7);
-      const p = g.path.at(e);
+      let p = g.path.at(e);
+      // In flowing playback the passer's timing differs slightly from the one the
+      // flight was planned with; blend the gap out so the ball leaves their feet.
+      if (opts.flow && !g.loose && st.paths[g.from]) {
+        const from = carryPoint(st.paths[g.from].path.at(runAt(st.paths[g.from], g.td, true)), tl.sideOf[g.from], tl.carry);
+        const w = 1 - e;
+        p = { x: p.x + (from.x - g.path.p0.x) * w, y: p.y + (from.y - g.path.p0.y) * w };
+      }
       const z = g.lofted ? g.height * 4 * e * (1 - e) : 0;
       ball = { x: p.x, y: p.y, z, owner: null, moving: true, progress: u };
     }

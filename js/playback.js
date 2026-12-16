@@ -29,7 +29,10 @@ export function buildTimeline(play, sideOf, opts = {}) {
   const states = [{ pos: { ...play.start.pos }, ball: normBall(play.start.ball, play.start.pos) }];
   const steps = [];
   const invalid = new Map(); // actionId -> reason
-  let lastPoss = play.start.ball?.owner ? sideOf[play.start.ball.owner] : 'home';
+  // opts.base / k0 / lastPoss let a long play be built one step at a time (the sim)
+  // with exactly the same result as building it whole.
+  let lastPoss = opts.lastPoss || (play.start.ball?.owner ? sideOf[play.start.ball.owner] : 'home');
+  const k0 = opts.k0 || 0;
 
   play.steps.forEach((step, k) => {
     const s = states[k];
@@ -40,6 +43,7 @@ export function buildTimeline(play, sideOf, opts = {}) {
 
     for (const a of step.actions) {
       if (!s.pos[a.from]) { invalid.set(a.id, 'Player not found'); continue; }
+      if (step.restart && BALL_ACTIONS.has(a.type)) { invalid.set(a.id, 'The ball is out of play in this step'); continue; }
       if (BALL_ACTIONS.has(a.type)) {
         if (ballAct) { invalid.set(a.id, 'Only one pass, dribble or shot per step'); if (a.type === 'dribble') movers[a.from] = a; continue; }
         if (!hasBall(s, a.from)) { invalid.set(a.id, 'This player does not have the ball at this step'); if (a.type === 'dribble') movers[a.from] = a; continue; }
@@ -80,7 +84,17 @@ export function buildTimeline(play, sideOf, opts = {}) {
     // Ball.
     let endBall = { ...s.ball };
     let ballGeo = null;
-    if (!ballAct) {
+    if (step.restart && s.pos[step.restart.owner]) {
+      // Restart (kick-off, goal kick, throw-in, corner, free kick): the ball is brought
+      // back into play and placed for the taker while everyone takes up position.
+      const who = step.restart.owner;
+      const from = s.ball.owner && s.pos[s.ball.owner] ? carryPoint(s.pos[s.ball.owner], sideOf[s.ball.owner], carry) : { x: s.ball.x, y: s.ball.y };
+      const to = carryPoint(endPos[who], sideOf[who], carry);
+      const path = makePath(from, to, 0);
+      const lift = path.len > 6 ? clamp(path.len / 6, 1, 7) : 0;
+      ballGeo = { kind: 'restart', from: null, receiver: who, path, td: 0.3, ta: 1, loose: true, lofted: lift > 0, heightKind: 'lofted', height: lift };
+      endBall = { owner: who, ...endPos[who] };
+    } else if (!ballAct) {
       if (s.ball.owner) endBall = { owner: s.ball.owner, ...endPos[s.ball.owner] };
     } else if (ballAct.type === 'dribble') {
       endBall = { owner: ballAct.from, ...endPos[ballAct.from] };
@@ -139,9 +153,9 @@ export function buildTimeline(play, sideOf, opts = {}) {
         const fixed = new Set([...Object.keys(paths), ...step.actions.map((a) => a.from)]);
         const { targets, roles, delays } = defendStep({
           side: defSide, ids, gk: def.gk?.[defSide] || null, attackers,
-          base: states[0].pos, start: s.pos, end: endPos, ball: endBall, fixed,
+          base: opts.base || states[0].pos, start: s.pos, end: endPos, ball: endBall, fixed,
           duration: step.duration || 2, block: def.bySide?.[defSide]?.block || def.block, press: def.bySide?.[defSide]?.press || def.press,
-          duty: def.bySide?.[defSide]?.duty, setPiece: !!def.setPiece && k === 0, quality: def.quality, seed: def.seed, step: k,
+          duty: def.bySide?.[defSide]?.duty, setPiece: !!def.setPiece && k + k0 === 0, quality: def.quality, seed: def.seed, step: k + k0,
         });
         for (const id in targets) {
           endPos[id] = targets[id];
@@ -158,7 +172,7 @@ export function buildTimeline(play, sideOf, opts = {}) {
   // speed through the step boundaries, so steps only exist while building the play.
   flowPass(steps);
 
-  return { states, steps, invalid, carry, sideOf };
+  return { states, steps, invalid, carry, sideOf, lastPoss };
 }
 
 // Speed (m/s) a player carries from run a into run b. Sharp turns slow them down,

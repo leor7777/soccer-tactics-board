@@ -24,7 +24,7 @@ export const DEFAULT_PREFS = {
   appTheme: 'system', drawOn: true, stickyTool: true, shades: true,
   playStyle: 'flow', camera: 'follow', slowmo: true, fx: true, shapeLines: false,
   autoDefense: 'both', defBlock: 'mid', defPress: 'balanced', defQuality: 'realistic', showAuto: true, spaceMap: false,
-  passHeight: 'ground', passBend: 0, sound: true, volume: 0.7,
+  passHeight: 'ground', passBend: 0, sound: true, volume: 0.7, simSeconds: 120,
 };
 
 let S = {
@@ -366,7 +366,7 @@ export function defenseOpts(plan, play, prefs = S.prefs) {
     bySide[side] = { block: t.block, press: t.press, duty: Object.fromEntries(plan.teams[side].players.map((p) => [p.id, instructionsFor(p).def])) };
   }
   // Simulations always have both teams defending.
-  return { mode: play?.sim ? 'both' : prefs.autoDefense, block: prefs.defBlock, press: prefs.defPress, quality: prefs.defQuality, seed: play?.id || '', gk, bySide, setPiece: play?.kind === 'setpiece' };
+  return { mode: play?.sim ? 'both' : prefs.autoDefense, block: prefs.defBlock, press: prefs.defPress, quality: play?.sim?.quality || prefs.defQuality, seed: play?.id || '', gk, bySide, setPiece: play?.kind === 'setpiece' };
 }
 
 const tlCache = new WeakMap();
@@ -376,7 +376,8 @@ export function timelineFor(plan, play, carry) {
   const key = `${carry}|${defense.mode}|${defense.block}|${defense.press}|${defense.quality}`;
   const hit = tlCache.get(play);
   if (hit && hit.key === key && hit.teams === plan.teams) return hit.tl;
-  const tl = buildTimeline(play, sideMap(plan), { carry, defense });
+  // A sim anchors the defensive shape to the formation it was simulated with.
+  const tl = buildTimeline(play, sideMap(plan), { carry, defense, base: play.sim?.base });
   tlCache.set(play, { key, teams: plan.teams, tl });
   return tl;
 }
@@ -702,14 +703,16 @@ function simStart(s = S) {
   return { start: { pos: { ...sh.home, ...sh.away }, ball: { owner: holder.id } }, from: 'board' };
 }
 
-function runSim(plan, start, seed) {
-  return simulate({
-    teams: plan.teams, base: boardPositions(plan), start, sideOf: sideMap(plan), seed,
-    defense: defenseOpts(plan, { id: seed, sim: true }), ratings: simRatings(plan), carry: 2.6,
+function runSim(plan, start, seed, playId) {
+  const base = boardPositions(plan);
+  const quality = S.prefs.defQuality;
+  const seconds = S.prefs.simSeconds || 120;
+  const r = simulate({
+    teams: plan.teams, base, start, sideOf: sideMap(plan), seed, seconds,
+    defense: defenseOpts(plan, { id: playId, sim: { quality } }), ratings: simRatings(plan), carry: 2.6,
   });
+  return { r, sim: { seed, base, quality, seconds: r.seconds, score: r.score } };
 }
-
-const OUTCOME_NAME = { goal: 'goal', saved: 'saved', wide: 'wide', kept: 'kept the ball', lost: 'lost the ball' };
 
 // Simulate from wherever the coach is. Returns the new play's id.
 export function simulateFromHere() {
@@ -717,33 +720,30 @@ export function simulateFromHere() {
   if (!plan) return null;
   const { start } = simStart();
   if (!start.ball.owner) { toast('Give the ball to a player first, then sim.', 'risk'); return null; }
-  const seed = uid('sim_');
-  const r = runSim(plan, start, seed);
+  const id = uid('play_');
+  const { r, sim } = runSim(plan, start, uid('sim_'), id);
   if (!r.steps.length) { toast('Nothing to simulate from here.', 'risk'); return null; }
   const n = planOf(S.doc).plays.filter((p) => p.sim).length + 1;
-  const play = { id: uid('play_'), name: `Sim ${n}`, sim: { seed, outcome: r.outcome, runs: 1 }, start, steps: r.steps };
+  const play = { id, name: `Sim ${n}`, sim: { ...sim, runs: 1 }, start, steps: r.steps };
   commit((doc) => { planOf(doc).plays.push(play); });
   setUI({ playId: play.id, step: 0, sel: null, shape: null });
   return play.id;
 }
 
-// Run the open sim again from the same start: a different outcome each time.
+// Run the open sim again from the same start: a different game each time.
 export function simAgain() {
   const play = activePlay(S);
   const plan = activePlan(S);
   if (!play?.sim) return null;
-  const seed = uid('sim_');
-  const r = runSim(plan, play.start, seed);
+  const { r, sim } = runSim(plan, play.start, uid('sim_'), play.id);
   commit((doc) => {
     const p = findPlay(doc, play.id);
     p.steps = r.steps;
-    p.sim = { seed, outcome: r.outcome, runs: (p.sim.runs || 1) + 1 };
+    p.sim = { ...sim, runs: (p.sim.runs || 1) + 1 };
   });
   setUI({ step: 0, sel: null });
   return play.id;
 }
-
-export const simOutcomeName = (o) => OUTCOME_NAME[o] || o;
 
 // ---- Set pieces -----------------------------------------------------------
 

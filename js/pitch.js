@@ -703,7 +703,7 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
   // Impact effects: rings where the ball is struck and received, a burst when a shot goes in.
   const fx = [];
   let goalText = null;
-  if (live && prefs.fx && g0 && g0.kind !== 'dribble') {
+  if (live && prefs.fx && g0 && g0.kind !== 'dribble' && g0.kind !== 'restart') {
     const t = pb.t;
     const ring = (p, u, big, key) => {
       if (u < 0 || u > 1) return;

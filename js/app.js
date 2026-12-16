@@ -2,7 +2,7 @@ import { html, render, useEffect, useState, useMemo } from './lib.js';
 import {
   init, useStore, getState, activePlan, activePlay, setUI, setPrefs, undo, redo, deleteSelection, timelineFor,
   boardPositions, toast, resetPositions, clearStep, clearPlay, resetView, resetWorkspace, isSetPiece, shapeFor, activeTeam,
-  enterShapeMode, exitShapeMode, startPlayFromShape, simOutcomeName,
+  enterShapeMode, exitShapeMode, startPlayFromShape,
 } from './store.js';
 import { usePB, toggle as togglePlay, jump, stop as stopPlayback, play as startPlay, restart, simAndPlay } from './player.js';
 import { Pitch } from './pitch.js';
@@ -20,6 +20,7 @@ import { exportBoardPNG } from './export.js';
 import { ACTIONS, PITCH_THEMES } from './data.js';
 import { SYSTEMS } from './systems.js';
 import { shadesOf } from './analysis.js';
+import { isGoal } from './playback.js';
 import { Icon } from './icons.js';
 import { sfx, configure as configureAudio, unlock as unlockAudio } from './audio.js';
 import { IconBtn, Seg, Toggle, cx } from './ui.js';
@@ -261,19 +262,46 @@ function ShapeBar() {
 }
 
 // While a simulated play is open: how it ended, and run it again from the same start.
-function SimBar() {
+// Score and match clock of a sim at the frame being shown (read from the play itself,
+// so it stays right if the coach edits the sim afterwards).
+function simClock(plan, play, k, t) {
+  const tl = timelineFor(plan, play, 2.6);
+  const score = { home: 0, away: 0 };
+  let secs = 0;
+  tl.steps.forEach((st, j) => {
+    if (j < k) secs += st.duration;
+    else if (j === k) secs += st.duration * t;
+    const g = st.ballGeo;
+    if (isGoal(g) && (j < k || (j === k && t >= g.ta))) score[tl.sideOf[g.from]]++;
+  });
+  const total = tl.steps.reduce((a, st) => a + st.duration, 0);
+  return { score, secs, total };
+}
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// While a simulated play is open: the scoreboard and clock, and run it again.
+function SimBar({ compact = false }) {
   const play = useStore(activePlay);
+  const plan = useStore(activePlan);
   const step = useStore((s) => s.ui.step);
+  const length = useStore((s) => s.prefs.simSeconds || 120);
   const pb = usePB();
   if (!play?.sim) return null;
-  const o = play.sim.outcome;
-  const tone = o === 'goal' ? 'good' : o === 'lost' ? 'risk' : 'info';
-  const done = !pb.playing;
-  return html`<div class=${'sim-bar tone-' + tone} role="region" aria-label="Simulation">
-    <span class="simb-tag"><${Icon} name="sim" size=${14} />Sim</span>
-    <span class="simb-out">${done ? simOutcomeName(o) : 'playing…'}${play.sim.runs > 1 ? html`<small class="tnum"> · run ${play.sim.runs}</small>` : null}</span>
-    <button type="button" class="btn btn-primary btn-sm" onClick=${() => simAndPlay(true)} title="Same start, a new outcome"><${Icon} name="restart" size=${15} /><span>Run it again</span></button>
-    ${done && step > 0 ? html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => simAndPlay()} title="Start a new sim from this step"><span>Sim from step ${step + 1}</span></button>` : null}
+  const k = pb.active ? pb.step : step;
+  const ended = pb.active && pb.ended;
+  const c = simClock(plan, play, k, pb.active ? (ended ? 1 : pb.t) : 0);
+  const shownScore = c.score, shownSecs = c.secs;
+  const team = (side) => plan.teams[side];
+  const chip = (side) => html`<span class="simb-team"><i style=${{ background: team(side).primary }}></i>${team(side).name}</span>`;
+  return html`<div class=${cx('sim-bar', compact && 'compact')} role="region" aria-label="Simulation">
+    <span class="simb-tag"><${Icon} name="sim" size=${14} />Sim${play.sim.runs > 1 ? html`<small class="tnum">${play.sim.runs}</small>` : null}</span>
+    <span class="simb-score">${chip('home')}<b class="tnum">${shownScore.home}<em>–</em>${shownScore.away}</b>${chip('away')}</span>
+    <span class="simb-clock tnum">${mmss(shownSecs)}<small> / ${mmss(c.total)}</small></span>
+    ${compact ? null : html`
+      <${Seg} size="sm" label="Sim length" value=${length} onChange=${(v) => setPrefs({ simSeconds: v })}
+        options=${[{ value: 30, label: '30s' }, { value: 120, label: '2m' }, { value: 300, label: '5m' }]} />
+      <button type="button" class="btn btn-primary btn-sm" onClick=${() => simAndPlay(true)} title="Same start, a new game"><${Icon} name="restart" size=${15} /><span>Run it again</span></button>
+      ${!pb.playing && step > 0 ? html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => simAndPlay()} title="Start a new sim from this moment"><span>Sim from here</span></button>` : null}`}
   </div>`;
 }
 
@@ -403,7 +431,7 @@ const GUIDE = [
   { icon: 'wand', title: 'Plan for the opponent', text: 'Rate your squad and the opponent, then Optimize formation ranks every shape with a suggested lineup.' },
   { icon: 'shapeMode', title: 'Pass it around', text: 'Live shape (B): tap players to move the ball and watch both formations shift. Set team tactics and each player\'s duty to change how they move.' },
   { icon: 'list', title: 'Play library', text: 'Twenty ready-made patterns (overlaps, third-man runs, false nine, switches, counters, back-post crosses and more) built for your formation, left or right side.' },
-  { icon: 'sim', title: 'Sim it', text: 'Press Sim (I) and the play just happens from where you are: your players pass, dribble, run in behind and shoot using their ratings, and the other team defends and can win it back. Run it again for a different outcome.' },
+  { icon: 'sim', title: 'Sim it', text: 'Press Sim (I) and the game plays on by itself for 2 minutes (or 30s / 5m) from where you are, with a live score and clock: passes, crosses, tackles, saves, corners, free kicks, throw-ins and kick-offs. Run it again for a different game.' },
   { icon: 'shield', title: 'Defenders react', text: 'With auto defense on, the team without the ball shifts, presses and tracks runners every step. Tune it in View options.' },
   { icon: 'flag', title: 'Save set pieces', text: 'Corners, free kicks from any spot, long throws and more, saved once and ready in every game plan.' },
   { icon: 'restart', title: 'Reset any time', text: 'The Reset button puts players back in shape or clears a play. Undo (⌘Z) works for every change.' },
@@ -548,7 +576,7 @@ function App() {
         ${present ? null : html`<${ShadesBadge} />`}
         ${present ? null : html`<${BoardHint} />`}
         ${present ? null : html`<${ShapeBar} />`}
-        ${present ? null : html`<${SimBar} />`}
+        <${SimBar} compact=${present} />
         <${FormationStamp} />
         <${Caption} />
         <${Flood} />

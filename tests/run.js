@@ -7,6 +7,7 @@ import { FORMATIONS, ROLE_BY_ID, PROFILES } from '../js/data.js';
 import { SYSTEMS } from '../js/systems.js';
 import { optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween } from '../js/playback.js';
+import { simulate, xgAt } from '../js/sim.js';
 import { SET_PIECE_TYPES, buildSetPiece } from '../js/setpieces.js';
 import { defendStep, PRESS, spaceControl } from '../js/defense.js';
 import { attackShape, teamShapes, playerZone, hull, instructionsFor, DUTIES, DEFAULT_TACTICS } from '../js/shape.js';
@@ -417,6 +418,43 @@ test('play library: every play works on both flanks in common formations', () =>
     }
   }
   ok(built === forms.length * LIBRARY.length * 2);
+});
+
+test('sim: xG is higher close in and central', () => {
+  ok(xgAt({ x: 99, y: 34 }) > xgAt({ x: 94, y: 34 }) && xgAt({ x: 94, y: 34 }) > xgAt({ x: 80, y: 34 }));
+  ok(xgAt({ x: 94, y: 34 }) > xgAt({ x: 94, y: 10 }));
+  near(xgAt({ x: 94, y: 34 }), 0.28, 0.06, 'penalty spot');
+});
+
+test('sim: valid, repeatable plays from many starts, with goals and turnovers', () => {
+  const { plan, sideOf, base, defense } = defenseCase();
+  const starts = [];
+  for (const [bx, by, poss] of [[30, 34, 'home'], [60, 20, 'home'], [80, 50, 'home'], [8, 34, 'home'], [40, 34, 'away']]) {
+    const team = plan.teams[poss].players.filter((p) => !p.gk);
+    const owner = team.sort((a, b) => Math.hypot(a.x - bx, a.y - by) - Math.hypot(b.x - bx, b.y - by))[0].id;
+    starts.push({ pos: { ...base }, ball: { owner } });
+  }
+  const tally = { goal: 0, saved: 0, wide: 0, kept: 0, lost: 0 };
+  let turnovers = 0, n = 0;
+  for (const start of starts) for (let i = 0; i < 14; i++) {
+    const r = simulate({ teams: plan.teams, base, start, sideOf, defense, seed: 'case' + i });
+    n++;
+    tally[r.outcome]++; turnovers += r.turnovers;
+    ok(r.steps.length >= 1 && r.steps.length <= 13, `steps ${r.steps.length}`);
+    const play = { start, steps: r.steps };
+    const tl = buildTimeline(play, sideOf, { carry: 2.6, defense });
+    eq(tl.invalid.size, 0, `seed ${i}: ${[...tl.invalid.values()].join('; ')}`);
+    for (const st of r.steps) {
+      ok(st.caption && st.caption.length > 3, 'every step has a caption');
+      for (const a of st.actions) if (a.target && a.type !== 'shot') ok(a.target.x >= 0 && a.target.x <= 105 && a.target.y >= 0 && a.target.y <= 68, 'on the pitch');
+    }
+    tl.steps.forEach((st, k) => { for (const id in st.paths) if (!st.paths[id].auto) ok(st.paths[id].path.len / r.steps[k].duration < 12, `speed ${id}`); });
+    const again = simulate({ teams: plan.teams, base, start, sideOf, defense, seed: 'case' + i });
+    eq(again.steps.map((s) => s.caption).join('|'), r.steps.map((s) => s.caption).join('|'), 'same seed, same sim');
+  }
+  ok(tally.goal > 0 && tally.goal < n * 0.6, `goals ${tally.goal}/${n}`);
+  ok(turnovers > 0, 'possession can change');
+  ok(tally.saved + tally.wide > 0, 'not every shot goes in');
 });
 
 // ---- playback

@@ -1,7 +1,7 @@
 // Step list and playback transport under the pitch.
 import { html, useState, useRef } from './lib.js';
 import { useStore, activePlay, setUI, addStep, duplicateStep, deleteStep, moveStep, updateStep, newPlay, setStep } from './store.js';
-import { usePB, toggle, restart, jump, stop, seek } from './player.js';
+import { usePB, toggle, restart, jump, stop, seek, simAndPlay } from './player.js';
 import { Icon } from './icons.js';
 import { IconBtn, Seg, TextInput, cx } from './ui.js';
 
@@ -18,7 +18,10 @@ export function StepBar() {
         <${Icon} name="pen" size=${18} />
         <span><strong>Board mode.</strong> Set up your shape, then pick a tool and drag from a player to start a play.</span>
       </div>
-      <button type="button" class="btn btn-primary" onClick=${() => newPlay()}><${Icon} name="plus" size=${18} /><span>New play</span></button>
+      <div class="empty-bar-actions">
+        <button type="button" class="btn btn-ghost" onClick=${() => simAndPlay()} data-tip="Let the play happen on its own from this shape (I)"><${Icon} name="sim" size=${18} /><span>Sim</span></button>
+        <button type="button" class="btn btn-primary" onClick=${() => newPlay()}><${Icon} name="plus" size=${18} /><span>New play</span></button>
+      </div>
     </div>`;
   }
 
@@ -43,6 +46,8 @@ export function StepBar() {
         <${Icon} name=${pb.playing ? 'pause' : 'play'} size=${20} />
       </button>
       <${IconBtn} icon="next" label="Next step" kbd="→" onClick=${() => jump(1)} />
+      <button type="button" class="btn btn-ghost btn-sm sim-btn" onClick=${() => simAndPlay(play.sim && ui.step === 0)}
+        data-tip=${play.sim && ui.step === 0 ? 'Run this sim again (I)' : `Sim: let it play out from step ${ui.step + 1} (I)`}><${Icon} name="sim" size=${16} /><span>Sim</span></button>
       <${Seg} size="sm" label="Speed" value=${ui.speed} onChange=${(v) => setUI({ speed: v })}
         options=${[{ value: 0.5, label: '0.5×' }, { value: 1, label: '1×' }, { value: 2, label: '2×' }]} />
     </div>

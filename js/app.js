@@ -2,9 +2,9 @@ import { html, render, useEffect, useState, useMemo } from './lib.js';
 import {
   init, useStore, getState, activePlan, activePlay, setUI, setPrefs, undo, redo, deleteSelection, timelineFor,
   boardPositions, toast, resetPositions, clearStep, clearPlay, resetView, resetWorkspace, isSetPiece, shapeFor, activeTeam,
-  enterShapeMode, exitShapeMode, startPlayFromShape,
+  enterShapeMode, exitShapeMode, startPlayFromShape, simOutcomeName,
 } from './store.js';
-import { usePB, toggle as togglePlay, jump, stop as stopPlayback, play as startPlay, restart } from './player.js';
+import { usePB, toggle as togglePlay, jump, stop as stopPlayback, play as startPlay, restart, simAndPlay } from './player.js';
 import { Pitch } from './pitch.js';
 import { StepBar } from './stepbar.js';
 import { Inspector } from './inspector.js';
@@ -221,6 +221,7 @@ function Rail() {
     <div class="rail-sep"></div>
     <div class="rail-group" role="toolbar" aria-label="Quick view">
       <${ShapeBtn} />
+      <${IconBtn} icon="sim" label="Sim: let the play happen from here" kbd="I" onClick=${() => simAndPlay()} />
       <${IconBtn} icon="zones" label="Zones" kbd="Z" active=${prefs.zones} onClick=${() => setPrefs({ zones: !prefs.zones })} />
       <${IconBtn} icon="ghost" label="Ghost trail" kbd="G" active=${prefs.ghost} onClick=${() => setPrefs({ ghost: !prefs.ghost })} />
       <${IconBtn} icon="flip" label="Flip direction" kbd="F" active=${prefs.flip} onClick=${() => setPrefs({ flip: !prefs.flip })} />
@@ -253,8 +254,26 @@ function ShapeBar() {
     <p class="sb-hint">Tap a teammate to pass, an opponent to lose the ball, or open grass to play it into space.</p>
     <div class="sb-actions">
       <button type="button" class="btn btn-ghost btn-sm" onClick=${startPlayFromShape}><${Icon} name="pen" size=${15} /><span>Start a play from here</span></button>
+      <button type="button" class="btn btn-ghost btn-sm sim-go" onClick=${() => simAndPlay()}><${Icon} name="sim" size=${15} /><span>Sim from here</span></button>
       <button type="button" class="btn btn-primary btn-sm" onClick=${exitShapeMode}><span>Done</span></button>
     </div>
+  </div>`;
+}
+
+// While a simulated play is open: how it ended, and run it again from the same start.
+function SimBar() {
+  const play = useStore(activePlay);
+  const step = useStore((s) => s.ui.step);
+  const pb = usePB();
+  if (!play?.sim) return null;
+  const o = play.sim.outcome;
+  const tone = o === 'goal' ? 'good' : o === 'lost' ? 'risk' : 'info';
+  const done = !pb.playing;
+  return html`<div class=${'sim-bar tone-' + tone} role="region" aria-label="Simulation">
+    <span class="simb-tag"><${Icon} name="sim" size=${14} />Sim</span>
+    <span class="simb-out">${done ? simOutcomeName(o) : 'playing…'}${play.sim.runs > 1 ? html`<small class="tnum"> · run ${play.sim.runs}</small>` : null}</span>
+    <button type="button" class="btn btn-primary btn-sm" onClick=${() => simAndPlay(true)} title="Same start, a new outcome"><${Icon} name="restart" size=${15} /><span>Run it again</span></button>
+    ${done && step > 0 ? html`<button type="button" class="btn btn-ghost btn-sm" onClick=${() => simAndPlay()} title="Start a new sim from this step"><span>Sim from step ${step + 1}</span></button>` : null}
   </div>`;
 }
 
@@ -272,7 +291,7 @@ function ShadesBadge() {
     const top = shadesOf(pts, SYSTEMS, 'home', 1)[0];
     return top && top.similarity >= 70 ? top : null;
   }, [on, plan, play, step]);
-  if (!best || playing || shapeOn) return null;
+  if (!best || playing || shapeOn || play?.sim) return null;
   return html`<button type="button" key=${best.system.id} class="shades-badge" onClick=${() => setUI({ panel: 'team', teamSide: 'home', drawer: true })}>
     <span class="sb-eyebrow">Shades of</span>
     <span class="sb-name">${best.system.name}</span>
@@ -383,7 +402,8 @@ const GUIDE = [
   { icon: 'play', title: 'Play it back', text: 'Press play for smooth, camera-following playback, or Present to show it full screen to the team.' },
   { icon: 'wand', title: 'Plan for the opponent', text: 'Rate your squad and the opponent, then Optimize formation ranks every shape with a suggested lineup.' },
   { icon: 'shapeMode', title: 'Pass it around', text: 'Live shape (B): tap players to move the ball and watch both formations shift. Set team tactics and each player\'s duty to change how they move.' },
-  { icon: 'list', title: 'Play library', text: 'Twelve ready-made patterns (overlaps, third-man runs, switches, counters and more) built for your formation, left or right side.' },
+  { icon: 'list', title: 'Play library', text: 'Twenty ready-made patterns (overlaps, third-man runs, false nine, switches, counters, back-post crosses and more) built for your formation, left or right side.' },
+  { icon: 'sim', title: 'Sim it', text: 'Press Sim (I) and the play just happens from where you are: your players pass, dribble, run in behind and shoot using their ratings, and the other team defends and can win it back. Run it again for a different outcome.' },
   { icon: 'shield', title: 'Defenders react', text: 'With auto defense on, the team without the ball shifts, presses and tracks runners every step. Tune it in View options.' },
   { icon: 'flag', title: 'Save set pieces', text: 'Corners, free kicks from any spot, long throws and more, saved once and ready in every game plan.' },
   { icon: 'restart', title: 'Reset any time', text: 'The Reset button puts players back in shape or clears a play. Undo (⌘Z) works for every change.' },
@@ -511,6 +531,7 @@ function App() {
       else if (k === 'a') setPrefs({ autoDefense: s.prefs.autoDefense === 'off' ? 'both' : 'off' });
       else if (k === 'x') setPrefs({ spaceMap: !s.prefs.spaceMap });
       else if (k === 'b') { stopPlayback(); s.ui.shape ? exitShapeMode() : enterShapeMode(); }
+      else if (k === 'i') simAndPlay(!!activePlay(s)?.sim && !s.ui.shape && s.ui.step === 0);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -527,6 +548,7 @@ function App() {
         ${present ? null : html`<${ShadesBadge} />`}
         ${present ? null : html`<${BoardHint} />`}
         ${present ? null : html`<${ShapeBar} />`}
+        ${present ? null : html`<${SimBar} />`}
         <${FormationStamp} />
         <${Caption} />
         <${Flood} />

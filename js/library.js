@@ -204,6 +204,138 @@ export const LIBRARY = [
       b.step('Finish', 1, [b.shot('run', 34)]);
     },
   },
+  {
+    id: 'false-nine', name: 'False nine drop', group: 'Through the middle',
+    summary: 'The striker drops into midfield and drags a center back out; both wingers attack the space he leaves.',
+    ballAt: [48, 30], starter: { roles: ['dlp', 'dm', 'b2b', 'cb', 'bpd'], lane: 'center', line: 'mid' },
+    cast: {
+      st: { roles: ['f9', 'st', 'am', 'pf', 'tf'], lane: 'center', line: 'front' },
+      w: { roles: ['wing', 'if', 'am', 'wb'], lane: 'near', line: 'front' },
+      far: { roles: ['wing', 'if', 'am', 'wb'], lane: 'far', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Striker drops between the lines', 1.8, [b.pass('start', 'st'), b.run('st', b.at('st', -14, 32)), b.run('w', b.at('w', 4, 20), 3), b.run('far', b.at('far', 4, 48), -3)]);
+      const spot = b.abs(92, 24);
+      b.step('Turn and slide the winger in', 2, [b.passTo('st', spot), b.run('w', spot, 2), b.run('far', b.abs(93, 40))]);
+      b.step('Square it across the six-yard box', 1.3, [b.pass('w', 'far')]);
+      b.step('Finish', 1, [b.shot('far', 33.5)]);
+    },
+  },
+  {
+    id: 'layoff', name: 'Lay-off and strike', group: 'Finishing',
+    summary: 'Ball into the striker with back to goal, set it back for a midfielder arriving to shoot from the edge.',
+    ballAt: [64, 34], starter: { roles: ['dlp', 'dm', 'b2b', 'am'], lane: 'center', line: 'mid' },
+    cast: {
+      st: { roles: ['tf', 'st', 'pf', 'f9'], lane: 'center', line: 'front' },
+      cm: { roles: ['b2b', 'am', 'dlp', 'dm'], lane: 'near', line: 'mid' },
+    },
+    steps: (b) => {
+      b.step('Fire it into the striker', 1.5, [b.pass('start', 'st', { height: 'driven' }), b.run('st', b.at('st', -3, 34)), b.run('cm', b.at('cm', 10, 30))]);
+      b.step('Lay it off first time', 1.3, [b.pass('st', 'cm'), b.run('cm', b.abs(82, 31))]);
+      b.step('Strike from the edge', 1.2, [b.shot('cm', 36, { curve: -2 })]);
+    },
+  },
+  {
+    id: 'wall-pass', name: 'Wall pass down the line', group: 'Wide play',
+    summary: 'Fullback and winger play a one-two on the touchline to get round the outside, then cross early.',
+    ballAt: [58, 6], starter: { roles: ['fb', 'wb', 'ifb'], lane: 'near' },
+    cast: {
+      w: { roles: ['wing', 'if', 'am'], lane: 'near', line: 'front' },
+      st: { roles: ['st', 'tf', 'pf', 'f9'], lane: 'center', line: 'front' },
+      far: { roles: ['wing', 'if', 'am', 'b2b'], lane: 'far', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Into the winger, who comes short', 1.4, [b.pass('start', 'w'), b.run('w', b.at('w', -6, 9))]);
+      const spot = b.abs(84, 4);
+      b.step('Bounce it back round the corner', 1.8, [b.passTo('w', spot), b.run('start', spot, -2), b.run('st', b.abs(90, 30))]);
+      b.step('Early cross between keeper and defenders', 1.6, [b.pass('start', 'st', { height: 'driven', curve: 3 }), b.run('far', b.abs(92, 44))]);
+      b.step('Finish', 1, [b.shot('st', 32.5)]);
+    },
+  },
+  {
+    id: 'overload-isolate', name: 'Overload to isolate', group: 'Wide play',
+    summary: 'Crowd one side with short passes to drag the block across, then switch to the far winger 1 v 1.',
+    ballAt: [50, 12], starter: { roles: ['b2b', 'dm', 'dlp', 'am'], lane: 'near', line: 'mid' },
+    cast: {
+      fb: { roles: ['fb', 'wb', 'ifb'], lane: 'near' },
+      w: { roles: ['wing', 'if', 'am'], lane: 'near', line: 'front' },
+      far: { roles: ['wing', 'if', 'wb', 'am'], lane: 'far', line: 'front' },
+      st: { roles: ['st', 'tf', 'pf', 'f9'], lane: 'center', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Short passes pull them across', 1.4, [b.pass('start', 'w'), b.run('fb', b.at('fb', 8, 5)), b.run('far', b.at('far', 4, 62))]);
+      b.step('And back again', 1.2, [b.pass('w', 'start'), b.run('w', b.at('w', 3, 14))]);
+      b.step('Switch to the isolated winger', 2.4, [b.pass('start', 'far', { height: 'lofted', curve: -3 }), b.run('st', b.abs(88, 36))]);
+      b.step('Take on the fullback and cut inside', 1.8, [b.dribble('far', b.abs(88, 46), 3)]);
+      b.step('Curl it far post', 1.2, [b.shot('far', 31.5, { curve: 3 })]);
+    },
+  },
+  {
+    id: 'inverted-fb', name: 'Inverted fullback build-up', group: 'Build-up',
+    summary: 'The fullback steps into midfield to make a box, the center back finds them and they play between the lines.',
+    ballAt: [24, 22], starter: { roles: ['cb', 'bpd'], lane: 'near', line: 'back' },
+    cast: {
+      fb: { roles: ['ifb', 'fb', 'wb'], lane: 'near' },
+      am: { roles: ['am', 'b2b', 'f9', 'if'], lane: 'center', line: 'mid' },
+      st: { roles: ['st', 'pf', 'tf', 'f9'], lane: 'center', line: 'front' },
+      w: { roles: ['wing', 'if', 'wb'], lane: 'near', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Fullback steps inside into midfield', 1.8, [b.dribble('start', b.at('start', 6, 22)), b.run('fb', b.abs(40, 24), 3), b.run('w', b.at('w', 2, 4))]);
+      b.step('Center back finds the fullback', 1.4, [b.pass('start', 'fb'), b.run('am', b.abs(60, 30))]);
+      b.step('Between the lines to the ten', 1.6, [b.pass('fb', 'am', { height: 'driven' }), b.run('st', b.at('st', 4, 38))]);
+      b.step('Turn and run at them', 1.6, [b.dribble('am', b.abs(74, 31))]);
+      const spot = b.abs(92, 36);
+      b.step('Through ball for the striker', 1.8, [b.passTo('am', spot), b.run('st', spot)]);
+      b.step('Finish', 1, [b.shot('st', 32)]);
+    },
+  },
+  {
+    id: 'back-post', name: 'Whipped cross to the back post', group: 'Finishing',
+    summary: 'Winger beats the fullback and whips it over the center backs for the far-side runner arriving at the back post.',
+    ballAt: [74, 8], starter: { roles: ['wing', 'if', 'wb', 'fb'], lane: 'near', line: 'front' },
+    cast: {
+      st: { roles: ['st', 'tf', 'pf', 'f9'], lane: 'center', line: 'front' },
+      far: { roles: ['wing', 'if', 'wb', 'am'], lane: 'far', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Beat the fullback on the outside', 1.6, [b.dribble('start', b.abs(88, 6), -2), b.run('st', b.abs(96, 30)), b.run('far', b.abs(90, 50), 3)]);
+      b.step('Whip it to the back post', 1.8, [b.pass('start', 'far', { height: 'lofted', curve: 3 }), b.run('far', b.abs(98, 42))]);
+      b.step('Header back across goal', 1, [b.shot('far', 32.5, { height: 'ground' })]);
+    },
+  },
+  {
+    id: 'press-break', name: 'Carry through the press', group: 'Transition',
+    summary: 'A midfielder receives under pressure, beats the first man and drives through the gap, then releases the runner.',
+    ballAt: [38, 32], starter: { roles: ['b2b', 'dm', 'dlp', 'am'], lane: 'center', line: 'mid' },
+    cast: {
+      w: { roles: ['wing', 'if', 'am', 'wb'], lane: 'far', line: 'front' },
+      st: { roles: ['st', 'pf', 'tf', 'f9'], lane: 'center', line: 'front' },
+      near: { roles: ['wing', 'if', 'am'], lane: 'near', line: 'front' },
+    },
+    steps: (b) => {
+      b.step('Beat the first presser and drive', 2.2, [b.dribble('start', b.abs(58, 38), -3), b.run('w', b.at('w', 12, 56)), b.run('st', b.at('st', 6, 30)), b.run('near', b.at('near', 10, 14))]);
+      const spot = b.abs(86, 52);
+      b.step('Release the runner wide', 1.8, [b.passTo('start', spot), b.run('w', spot), b.run('st', b.abs(92, 34))]);
+      b.step('Cross low', 1.4, [b.pass('w', 'st', { height: 'driven' })]);
+      b.step('Finish', 1, [b.shot('st', 35)]);
+    },
+  },
+  {
+    id: 'over-the-top', name: 'Diagonal over the top', group: 'Transition',
+    summary: 'A center back hits a long diagonal over a high line for the far winger running in behind.',
+    ballAt: [30, 24], starter: { roles: ['bpd', 'cb', 'dlp'], lane: 'near', line: 'back' },
+    cast: {
+      far: { roles: ['wing', 'if', 'wb', 'st'], lane: 'far', line: 'front' },
+      st: { roles: ['st', 'pf', 'tf', 'f9'], lane: 'center', line: 'front' },
+    },
+    steps: (b) => {
+      const spot = b.at('far', 20, 54);
+      b.step('Long diagonal in behind', 2.6, [b.passTo('start', spot, { height: 'lofted' }), b.run('far', spot, -3), b.run('st', b.at('st', 12, 36))]);
+      b.step('Take it into the box', 1.6, [b.dribble('far', b.abs(92, 44))]);
+      b.step('Finish across the keeper', 1, [b.shot('far', 32)]);
+    },
+  },
 ];
 
 export const LIBRARY_BY_ID = Object.fromEntries(LIBRARY.map((p) => [p.id, p]));
@@ -269,7 +401,7 @@ export function buildLibraryPlay(id, plan, { flank = 'left', name } = {}) {
 
   return {
     id: uid('play_'),
-    name: name || `${def.name}${def.id === 'third-man' || def.id === 'through-ball' || def.id === 'one-two' ? '' : right ? ' (right)' : ' (left)'}`,
+    name: name || `${def.name}${['third-man', 'through-ball', 'one-two', 'layoff'].includes(def.id) ? '' : right ? ' (right)' : ' (left)'}`,
     library: def.id,
     start: { pos: startPos, ball: { owner: cast.start } },
     steps,

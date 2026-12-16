@@ -7,7 +7,7 @@
 //   hold  - a short beat at the end before the next step
 
 import { useReducer, useEffect, useRef } from './lib.js';
-import { getState, setUI, activePlay, activePlan, timelineFor } from './store.js';
+import { getState, setUI, activePlay, activePlan, timelineFor, simulateFromHere, simAgain } from './store.js';
 import { eventsBetween } from './playback.js';
 import { sfx, unlock } from './audio.js';
 
@@ -189,4 +189,12 @@ export function useTicker(activeUntil) {
     r.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(r.current);
   }, [activeUntil]);
+}
+
+// Sim: build a play that just happens from the current position, then watch it.
+export function simAndPlay(again = false) {
+  stop();
+  const id = again ? simAgain() : simulateFromHere();
+  if (id) restart();
+  return id;
 }

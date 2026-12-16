@@ -11,7 +11,7 @@ import {
   PITCH, viewMatrix, invertM, applyM, viewBox, makePath, pathD, arrowHead, handlePoint, curveFromHandle,
   clampToPitch, dist, zoneRect, clamp, lerpPt, lerp, ease,
 } from './geometry.js';
-import { buildTimeline, frameAt, RECEIVE_RADIUS, BALL_ACTIONS, carryPoint } from './playback.js';
+import { buildTimeline, frameAt, RECEIVE_RADIUS, BALL_ACTIONS, carryPoint, isGoal } from './playback.js';
 import { playerZone, hull } from './shape.js';
 import { PITCH_THEMES, ACTION_LINE, ACTION_NAMES } from './data.js';
 import { zoneCounts, slotFit, FIT_LOW } from './analysis.js';
@@ -713,7 +713,8 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
     };
     ring(g0.path.p0, (t - g0.td) / 0.16, g0.kind === 'shot', 'kick');
     if (g0.kind === 'pass' && g0.receiver) ring(g0.path.p2, (t - g0.ta) / 0.16, false, 'recv');
-    if (g0.kind === 'shot') {
+    if (g0.kind === 'shot' && !isGoal(g0)) ring(g0.path.p2, (t - g0.ta) / 0.3, false, 'stop');
+    if (isGoal(g0)) {
       const u = (t - g0.ta) / 0.4;
       ring(g0.path.p2, u, true, 'goal1');
       ring(g0.path.p2, u - 0.18, true, 'goal2');

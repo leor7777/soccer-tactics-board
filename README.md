@@ -11,7 +11,8 @@ It runs in any modern browser on a laptop, tablet or phone. There's nothing to i
 - **Teams.** Coach more than one side? Use the team switcher at the top left. Each team keeps its own squad, game plans, opponents, set pieces and saved shapes.
 - **Shapes.** 33 formations (4-3-3, 4-3-2-1, 3-4-2-1, diamonds, back fives, the WM and more) plus 62 famous sides, from Guardiola's City and Klopp's Liverpool to Sacchi's Milan and Hungary 1953. The board tells you which famous side your shape resembles ("Shades of…").
 - **Plays.** Pick a tool on the left (pass, dribble, run, shot, press) and drag from a player. Passes can go along the ground, driven or lofted, and curve either way. Actions in the same step happen together; add steps below the pitch. Steps are only for building: in Flow playback (the default) the whole play runs as one continuous movement, with players carrying their speed from one step into the next. Coach playback goes step by step with the arrows.
-- **Play library.** Twelve ready-made patterns (overlaps, third-man runs, switches of play, through balls, one-twos, cut-backs, counters, playing out against a press) built for your formation, down either side.
+- **Play library.** Twenty ready-made patterns (overlaps, underlaps, wall passes, third-man runs, false-nine drops, lay-offs, switches and overload-to-isolate, through balls, one-twos, cut-backs, back-post crosses, counters, diagonals over the top, playing out against a press, inverted-fullback build-up) built for your formation, down either side.
+- **Sim.** Press **Sim** (or **I**) and the play just happens from where you are: the live shape, the current step of a play, or the board. Players pass, dribble, run in behind and shoot using their ratings and the scouted opponent's; the other team defends, cuts passes out and makes tackles, then counters. **Run it again** for a new outcome from the same start. Every sim is saved as a normal play you can edit.
 - **Live shape.** Press **B**, then tap players to pass it around: both formations shift as the ball moves, following your team tactics and each player's duty.
 - **Tactics and instructions.** Team settings for width, pushing up, build-up, block, pressing, transitions, goal kicks and game state (level, protecting a lead, chasing). Each player gets a duty (overlap, invert, cut inside, run in behind, drop to link…), freedom, a defensive job, situation notes and a "where they play" map.
 - **Automatic defense.** The team without the ball shifts, presses and tracks runners every step, with realistic mistakes, so there's still space to attack. Each team's block and pressing come from its tactics; defense quality is under View.
@@ -55,6 +56,7 @@ Every push to `main` runs the tests and deploys to GitHub Pages (`.github/workfl
 | `js/defense.js` | Automatic defensive reactions and the space map |
 | `js/shape.js` | Team tactics, player duties, shape that responds to the ball, "where they play" zones |
 | `js/library.js` | Play library: patterns cast from your players and formation |
+| `js/sim.js` | Match simulator: decisions (pass, through ball, dribble, shot), interceptions, tackles, xG |
 | `js/analysis.js` | Zone counts, matchup report, role fit, formation ranking and optimizer, "shades of" |
 | `js/setpieces.js` | Set-piece templates, free kicks from any spot, long throws |
 | `js/data.js`, `js/systems.js` | Formations, roles, attributes, tags, pitch themes, famous sides |

@@ -1,7 +1,7 @@
 // Play timeline: turns a play (start positions + steps of actions) into per-step states
 // and computes interpolated frames for animation. Pure functions, no DOM.
 
-import { makePath, dist, ease, clamp, clampToPitch, lerpPt } from './geometry.js';
+import { makePath, dist, ease, clamp, clampToPitch, lerpPt, PITCH } from './geometry.js';
 import { defendStep, REACTION_DELAY } from './defense.js';
 
 export const BALL_ACTIONS = new Set(['pass', 'dribble', 'shot']);
@@ -279,6 +279,9 @@ function ballRest(tl, s, pos) {
   return { x: s.ball.x, y: s.ball.y, z: 0, owner: null, moving: false };
 }
 
+// A shot that ends past the goal line between the posts.
+export const isGoal = (g) => !!g && g.kind === 'shot' && (g.path.p2.x >= PITCH.L || g.path.p2.x <= 0) && Math.abs(g.path.p2.y - PITCH.W / 2) <= PITCH.goalW / 2 + 0.3;
+
 // Duration of a step in seconds at 1x speed.
 export const stepSeconds = (tl, k) => tl.steps[k]?.duration ?? 2;
 
@@ -293,7 +296,7 @@ export function eventsBetween(tl, k, t0, t1) {
   if (g && (g.kind === 'pass' || g.kind === 'shot')) {
     if (hit(g.td)) out.push({ type: g.kind === 'shot' ? 'shot' : 'kick', height: g.heightKind || 'ground', at: g.td });
     if (hit(g.ta)) {
-      const inGoal = g.kind === 'shot' && (g.path.p2.x >= 105 || g.path.p2.x <= 0);
+      const inGoal = isGoal(g);
       out.push({ type: inGoal ? 'goal' : g.receiver ? 'touch' : 'bounce', at: g.ta });
     }
   } else if (g && g.kind === 'dribble') {

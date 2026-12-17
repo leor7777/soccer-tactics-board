@@ -293,26 +293,28 @@ export const ATTRS = [
   { id: 'goalkeeping', name: 'Goalkeeping', short: 'GK' },
 ];
 
-// Roles weight the attributes differently. `base` groups modern variants under the
+// Roles weight every attribute (goalkeeping aside for outfielders), each by how much
+// it matters there: a striker's defending counts a little, a CB's dribbling a bit more
+// than their shooting. Weights sum to 1. `base` groups modern variants under the
 // classic role for zone and ranking logic.
 export const ROLES = [
-  { id: 'gk', base: 'gk', name: 'Goalkeeper', short: 'GK', w: { goalkeeping: 0.7, passing: 0.1, physical: 0.1, pace: 0.05, vision: 0.05 } },
-  { id: 'sk', base: 'gk', name: 'Sweeper keeper', short: 'SK', w: { goalkeeping: 0.5, passing: 0.2, pace: 0.15, vision: 0.1, physical: 0.05 } },
-  { id: 'cb', base: 'cb', name: 'Center back', short: 'CB', w: { defending: 0.45, physical: 0.25, pace: 0.15, passing: 0.1, stamina: 0.05 } },
-  { id: 'bpd', base: 'cb', name: 'Ball-playing defender', short: 'BPD', w: { defending: 0.35, passing: 0.25, vision: 0.15, physical: 0.15, pace: 0.1 } },
-  { id: 'fb', base: 'fb', name: 'Fullback', short: 'FB', w: { defending: 0.3, pace: 0.3, stamina: 0.25, passing: 0.1, dribbling: 0.05 } },
-  { id: 'ifb', base: 'fb', name: 'Inverted fullback', short: 'IFB', w: { passing: 0.3, defending: 0.25, vision: 0.2, stamina: 0.15, pace: 0.1 } },
-  { id: 'wb', base: 'wb', name: 'Wingback', short: 'WB', w: { pace: 0.3, stamina: 0.3, dribbling: 0.15, passing: 0.15, defending: 0.1 } },
-  { id: 'dm', base: 'dm', name: 'Defensive mid', short: 'DM', w: { defending: 0.4, passing: 0.25, physical: 0.2, stamina: 0.15 } },
-  { id: 'dlp', base: 'dm', name: 'Deep-lying playmaker', short: 'DLP', w: { passing: 0.4, vision: 0.35, defending: 0.1, dribbling: 0.1, stamina: 0.05 } },
-  { id: 'b2b', base: 'b2b', name: 'Box-to-box mid', short: 'B2B', w: { stamina: 0.35, defending: 0.2, passing: 0.15, physical: 0.15, shooting: 0.1, dribbling: 0.05 } },
-  { id: 'am', base: 'am', name: 'Attacking mid', short: 'AM', w: { vision: 0.3, passing: 0.3, dribbling: 0.25, shooting: 0.15 } },
-  { id: 'wing', base: 'wing', name: 'Winger', short: 'W', w: { pace: 0.4, dribbling: 0.35, passing: 0.15, stamina: 0.1 } },
-  { id: 'if', base: 'wing', name: 'Inside forward', short: 'IF', w: { dribbling: 0.3, shooting: 0.3, pace: 0.3, vision: 0.1 } },
-  { id: 'st', base: 'st', name: 'Striker', short: 'ST', w: { shooting: 0.45, pace: 0.3, dribbling: 0.15, physical: 0.1 } },
-  { id: 'f9', base: 'st', name: 'False nine', short: 'F9', w: { passing: 0.3, vision: 0.3, dribbling: 0.25, shooting: 0.15 } },
-  { id: 'pf', base: 'st', name: 'Pressing forward', short: 'PF', w: { stamina: 0.35, pace: 0.25, shooting: 0.25, defending: 0.15 } },
-  { id: 'tf', base: 'tf', name: 'Target forward', short: 'TF', w: { physical: 0.45, shooting: 0.3, passing: 0.15, stamina: 0.1 } },
+  { id: 'gk', base: 'gk', name: 'Goalkeeper', short: 'GK', w: { goalkeeping: 0.62, passing: 0.08, physical: 0.08, vision: 0.06, pace: 0.05, defending: 0.04, stamina: 0.03, dribbling: 0.02, shooting: 0.02 } },
+  { id: 'sk', base: 'gk', name: 'Sweeper keeper', short: 'SK', w: { goalkeeping: 0.48, passing: 0.14, pace: 0.1, vision: 0.09, physical: 0.06, dribbling: 0.04, defending: 0.04, stamina: 0.03, shooting: 0.02 } },
+  { id: 'cb', base: 'cb', name: 'Center back', short: 'CB', w: { defending: 0.4, physical: 0.2, pace: 0.13, passing: 0.09, vision: 0.06, stamina: 0.06, dribbling: 0.04, shooting: 0.02 } },
+  { id: 'bpd', base: 'cb', name: 'Ball-playing defender', short: 'BPD', w: { defending: 0.3, passing: 0.2, physical: 0.13, vision: 0.12, pace: 0.1, dribbling: 0.07, stamina: 0.05, shooting: 0.03 } },
+  { id: 'fb', base: 'fb', name: 'Fullback', short: 'FB', w: { defending: 0.25, pace: 0.22, stamina: 0.18, passing: 0.1, dribbling: 0.08, physical: 0.07, vision: 0.06, shooting: 0.04 } },
+  { id: 'ifb', base: 'fb', name: 'Inverted fullback', short: 'IFB', w: { passing: 0.22, defending: 0.22, vision: 0.15, stamina: 0.12, pace: 0.1, dribbling: 0.09, physical: 0.06, shooting: 0.04 } },
+  { id: 'wb', base: 'wb', name: 'Wingback', short: 'WB', w: { pace: 0.22, stamina: 0.22, dribbling: 0.13, passing: 0.13, defending: 0.12, vision: 0.07, physical: 0.06, shooting: 0.05 } },
+  { id: 'dm', base: 'dm', name: 'Defensive mid', short: 'DM', w: { defending: 0.32, passing: 0.2, physical: 0.16, stamina: 0.12, vision: 0.1, pace: 0.05, dribbling: 0.03, shooting: 0.02 } },
+  { id: 'dlp', base: 'dm', name: 'Deep-lying playmaker', short: 'DLP', w: { passing: 0.32, vision: 0.28, defending: 0.1, dribbling: 0.09, stamina: 0.07, physical: 0.06, shooting: 0.04, pace: 0.04 } },
+  { id: 'b2b', base: 'b2b', name: 'Box-to-box mid', short: 'B2B', w: { stamina: 0.25, defending: 0.15, passing: 0.14, physical: 0.13, shooting: 0.1, dribbling: 0.08, vision: 0.08, pace: 0.07 } },
+  { id: 'am', base: 'am', name: 'Attacking mid', short: 'AM', w: { vision: 0.25, passing: 0.24, dribbling: 0.2, shooting: 0.14, pace: 0.06, stamina: 0.05, physical: 0.03, defending: 0.03 } },
+  { id: 'wing', base: 'wing', name: 'Winger', short: 'W', w: { pace: 0.3, dribbling: 0.27, passing: 0.12, shooting: 0.08, vision: 0.08, stamina: 0.08, physical: 0.04, defending: 0.03 } },
+  { id: 'if', base: 'wing', name: 'Inside forward', short: 'IF', w: { dribbling: 0.24, shooting: 0.24, pace: 0.24, vision: 0.1, passing: 0.07, stamina: 0.05, physical: 0.04, defending: 0.02 } },
+  { id: 'st', base: 'st', name: 'Striker', short: 'ST', w: { shooting: 0.4, pace: 0.2, dribbling: 0.12, physical: 0.1, vision: 0.06, passing: 0.05, stamina: 0.05, defending: 0.02 } },
+  { id: 'f9', base: 'st', name: 'False nine', short: 'F9', w: { passing: 0.24, vision: 0.24, dribbling: 0.2, shooting: 0.15, pace: 0.06, stamina: 0.05, physical: 0.04, defending: 0.02 } },
+  { id: 'pf', base: 'st', name: 'Pressing forward', short: 'PF', w: { stamina: 0.26, pace: 0.2, shooting: 0.2, defending: 0.12, physical: 0.08, dribbling: 0.06, passing: 0.04, vision: 0.04 } },
+  { id: 'tf', base: 'tf', name: 'Target forward', short: 'TF', w: { physical: 0.36, shooting: 0.26, passing: 0.12, stamina: 0.08, vision: 0.06, dribbling: 0.05, pace: 0.05, defending: 0.02 } },
 ];
 export const ROLE_BY_ID = Object.fromEntries(ROLES.map((r) => [r.id, r]));
 export const roleBase = (id) => ROLE_BY_ID[id]?.base || id;

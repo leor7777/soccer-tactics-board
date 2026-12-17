@@ -200,6 +200,18 @@ test('separation: no opposing players overlap and zone counts are unchanged', ()
   }
 });
 
+test('roles: every attribute is weighted, by how much it matters', () => {
+  const outfield = ['pace', 'shooting', 'passing', 'dribbling', 'vision', 'defending', 'physical', 'stamina'];
+  for (const r of Object.values(ROLE_BY_ID)) {
+    const sum = Object.values(r.w).reduce((a, b) => a + b, 0);
+    ok(Math.abs(sum - 1) < 1e-9, `${r.id} weights sum to 1`);
+    for (const k of outfield) ok(r.w[k] > 0, `${r.id} weights ${k}`);
+  }
+  const st = ROLE_BY_ID.st.w, cb = ROLE_BY_ID.cb.w;
+  ok(st.defending <= 0.03 && st.shooting >= 0.35, 'striker: defending barely counts, shooting most');
+  ok(cb.shooting < cb.dribbling && cb.dribbling < 0.06 && cb.defending >= 0.35, 'center back: shooting < dribbling, both small');
+});
+
 test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {
   ok(toFive(1) === 1 && toFive(100) === 5 && Math.abs(toFive(50) - 2.98) < 0.01, 'endpoints');
   ok(fromFive(3) === 51 && fromFive(1) === 1 && fromFive(5) === 100, 'old dots convert');

@@ -280,8 +280,9 @@ export function roleFit(player, roleId, mods = {}) {
   if (prefBases.includes(base)) s += 0.35;
   if (base === 'gk' && !prefBases.includes('gk')) s -= 1.6;
   if (base !== 'gk' && prefBases.length && prefBases.every((r) => r === 'gk')) s -= 1.2;
-  // 50/100 across the role's key attributes is an average fit; 100 is a perfect one.
-  return Math.round(clamp((s - 1.8) / 3.2, 0, 1) * 100);
+  // Every attribute counts, so scores bunch toward a player's overall level; this
+  // scale keeps an all-50 player near 48 and a strong specialist in the 90s.
+  return Math.round(clamp((s - 2.18) / 2.4, 0, 1) * 100);
 }
 
 export function slotFit(player, slotLike, mods = {}) {

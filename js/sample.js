@@ -1,6 +1,6 @@
 // Builders for teams, plans and the example workspace shown on first open.
 
-import { FORMATIONS } from './data.js';
+import { FORMATIONS, expandAttrs } from './data.js';
 import { slotToPoint } from './analysis.js';
 import { separate } from './geometry.js';
 
@@ -90,13 +90,15 @@ function samplePlay(plan) {
 
 // Attribute order: pace, shooting, passing, dribbling, vision, defending, physical, stamina, goalkeeping.
 const KEYS = ['pace', 'shooting', 'passing', 'dribbling', 'vision', 'defending', 'physical', 'stamina', 'goalkeeping'];
-// Written as 1-5 for readability, stored 1-100 with a little per-player spread.
+// Written as the old 9 ratings (1-5) for readability, then spread into the 30
+// detailed stats with a little per-stat variety so players don't look templated.
 const BAND = [0, 16, 36, 56, 75, 91];
-const to100 = (v, salt) => Math.max(1, Math.min(99, BAND[v] + (((salt * 7) % 9) - 4)));
-const R = (name, number, foot, positions, vals) => ({
-  id: uid('r_'), name, number, foot, positions, attrs: Object.fromEntries(KEYS.map((k, i) => [k, k === 'goalkeeping' && vals[i] === 1 ? 5 + (number % 7) : to100(vals[i], number + i * 3)])),
-  available: true, notes: '', sample: true,
-});
+const R = (name, number, foot, positions, vals) => {
+  const old = Object.fromEntries(KEYS.map((k, i) => [k, k === 'goalkeeping' && vals[i] === 1 ? 6 : BAND[vals[i]]]));
+  const full = expandAttrs(old);
+  const attrs = Object.fromEntries(Object.entries(full).map(([k, v], i) => [k, Math.max(1, Math.min(99, v + ((number * 7 + i * 11) % 11) - 5))]));
+  return { id: uid('r_'), name, number, foot, positions, attrs, available: true, notes: '', sample: true };
+};
 
 export function sampleRoster() {
   return [

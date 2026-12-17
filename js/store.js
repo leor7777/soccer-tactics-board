@@ -8,7 +8,7 @@ import { slotToPoint, pointToSlot, assign } from './analysis.js';
 import { buildTimeline, BALL_ACTIONS } from './playback.js';
 import { dist, separate } from './geometry.js';
 import { SYSTEM_BY_ID } from './systems.js';
-import { POSITION_ROLE, roleBase, fromFive } from './data.js';
+import { POSITION_ROLE, roleBase, fromFive, isLegacyAttrs, expandAttrs, ATTR_IDS, GK_ATTRS } from './data.js';
 import { buildSetPiece, sampleSetPieces } from './setpieces.js';
 import { effectiveTactics, instructionsFor, teamShapes } from './shape.js';
 import { buildLibraryPlay } from './library.js';
@@ -257,6 +257,8 @@ function migrate(doc) {
     if (old) for (const m of maps) for (const k of Object.keys(m)) if (typeof m[k] === 'number') m[k] = fromFive(m[k]);
     doc.statScale = 100;
   }
+  // The 9 broad ratings became 30 detailed stats.
+  for (const r of doc.roster) if (isLegacyAttrs(r.attrs)) r.attrs = expandAttrs(r.attrs);
   reconcileOpponents(doc);
   // Set pieces live outside game plans so routines can be reused in every game.
   if (!Array.isArray(doc.setPieces)) {
@@ -681,10 +683,19 @@ function simRatings(plan, doc = S.doc) {
       const b = roleBase(p.role);
       const wide = ['fb', 'wb', 'wing'].includes(b);
       const a = {};
-      if (['cb', 'fb', 'wb'].includes(b)) { a.pace = rt.blPace; a.defending = rt.blAir; }
-      else if (['dm', 'b2b', 'am'].includes(b)) { a.passing = rt.midControl; a.vision = rt.midControl; a.defending = rt.press; }
-      else if (!p.gk) { a.pace = rt.attPace; a.shooting = rt.attPace; }
-      if (wide && rt.wide) a.dribbling = rt.wide;
+      const put = (v, ...keys) => { if (v != null) for (const k of keys) a[k] = v; };
+      if (['cb', 'fb', 'wb'].includes(b)) {
+        put(rt.blPace, 'acceleration', 'sprintSpeed');
+        put(rt.blAir, 'heading', 'jumping', 'strength');
+        put(rt.press, 'tackling', 'aggression');
+      } else if (['dm', 'b2b', 'am'].includes(b)) {
+        put(rt.midControl, 'shortPassing', 'longPassing', 'vision', 'ballControl', 'composure');
+        put(rt.press, 'tackling', 'interceptions', 'workRate', 'aggression');
+      } else if (!p.gk) {
+        put(rt.attPace, 'acceleration', 'sprintSpeed', 'finishing', 'offBall');
+        put(rt.press, 'workRate');
+      }
+      if (wide) put(rt.wide, 'dribbling', 'crossing', 'agility');
       out[p.id] = a;
     }
   }
@@ -967,7 +978,7 @@ export function addRosterPlayer() {
   let n = 1; while (used.has(n)) n++;
   const r = {
     id: uid('r_'), name: 'New player', number: n, foot: 'R', positions: [], available: true, notes: '',
-    attrs: { pace: 50, shooting: 50, passing: 50, dribbling: 50, vision: 50, defending: 50, physical: 50, stamina: 50, goalkeeping: 10 },
+    attrs: Object.fromEntries(ATTR_IDS.map((k) => [k, GK_ATTRS.includes(k) ? 10 : 50])),
   };
   commit((doc) => { doc.roster.push(r); });
   setUI({ rosterId: r.id });

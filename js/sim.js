@@ -15,7 +15,7 @@ import { teamShapes, effectiveTactics } from './shape.js';
 import { rand } from './defense.js';
 import { PITCH, clamp, dist } from './geometry.js';
 import { uid, newStep } from './sample.js';
-import { roleBase, stat } from './data.js';
+import { roleBase, mix } from './data.js';
 
 const L = PITCH.L, W = PITCH.W, MID = W / 2;
 const RUN_SPEED = 6.6;  // m/s for supporting runs
@@ -46,7 +46,30 @@ function segInfo(o, p, q) {
   return { d: dist(o, c), t, c };
 }
 
-const attr = (ratings, id, k) => stat(ratings?.[id], k); // 1-100 stored, 1..5 here
+// Each action reads the stats that decide it (stored 1-100, averaged on a 1..5 scale).
+const SKILL = {
+  intercept: ['interceptions', 'defAwareness', 'reactions'],
+  passShort: ['shortPassing', 'vision', 'composure'],
+  passLong: ['longPassing', 'vision'],
+  finish: ['finishing', 'composure', 'offBall'],
+  distance: ['longShots', 'shotPower'],
+  head: ['heading', 'jumping', 'offBall'],
+  penalty: ['finishing', 'composure', 'shotPower'],
+  freekick: ['setPieces', 'shotPower'],
+  save: ['shotStopping', 'reactions'],
+  claim: ['commandOfArea', 'handling', 'jumping'],
+  aerial: ['heading', 'jumping', 'strength'],
+  cross: ['crossing'],
+  runPace: ['acceleration', 'sprintSpeed', 'offBall'],
+  chasePace: ['acceleration', 'sprintSpeed', 'reactions'],
+  topSpeed: ['sprintSpeed'],
+  race: ['acceleration', 'sprintSpeed', 'reactions'],
+  through: ['vision', 'longPassing'],
+  carry: ['dribbling', 'agility', 'acceleration'],
+  beat: ['dribbling', 'ballControl', 'balance', 'agility'],
+  tackle: ['tackling', 'defAwareness'],
+};
+const attr = (ratings, id, k) => mix(ratings?.[id], SKILL[k] || [k]);
 const lerp3 = (v, lo, hi) => lo + ((v - 1) / 4) * (hi - lo); // rating 1..5 -> lo..hi
 
 function laneRisk(p, q, opps, pos, height, ratings, from) {
@@ -59,14 +82,14 @@ function laneRisk(p, q, opps, pos, height, ratings, from) {
     let r, w;
     if (height === 'lofted') { if (s.t < 0.82) continue; r = 2.6; w = 0.75; }
     else { r = 1.5 + 0.045 * len * s.t; w = height === 'driven' ? 0.7 : 0.85; }
-    const pi = Math.exp(-((s.d / r) ** 2)) * w * lerp3(attr(ratings, o, 'defending'), 0.75, 1.2);
+    const pi = Math.exp(-((s.d / r) ** 2)) * w * lerp3(attr(ratings, o, 'intercept'), 0.75, 1.2);
     keep *= 1 - pi;
     if (pi > bestP) { bestP = pi; best = { id: o, at: s.c, t: s.t }; }
   }
   let risk = 1 - keep;
   if (height === 'lofted') risk += 0.06 + len * 0.0015;
   risk += Math.max(0, len - 25) * 0.003;
-  risk *= lerp3(attr(ratings, from, 'passing'), 1.35, 0.7);
+  risk *= lerp3(attr(ratings, from, height === 'ground' ? 'passShort' : 'passLong'), 1.35, 0.7);
   return { risk: clamp(risk, 0.01, 0.95), by: best };
 }
 
@@ -109,7 +132,7 @@ function options(ctx) {
   const offLine = Math.max(oppAx[1] ?? L / 2, A.x, L / 2);
 
   // Shots.
-  const shotXg = (mult = 1) => {
+  const shotXg = (mult = 1, skill = dist(A, { x: L, y: MID }) > 20 ? 'distance' : 'finish') => {
     let xg = xgAt(A) * mult;
     let blocker = null;
     const goalPt = fromA({ x: L, y: MID }, side);
@@ -118,18 +141,18 @@ function options(ctx) {
       const s = segInfo(pos[o], P, goalPt);
       if (s.t > 0.05 && s.d < 1.6) { xg *= 0.55; blocker = blocker || o; }
     }
-    xg *= lerp3(attr(ratings, carrier, 'shooting'), 0.7, 1.3);
-    if (oppGK) xg *= lerp3(attr(ratings, oppGK, 'goalkeeping'), 1.25, 0.8);
+    xg *= lerp3(attr(ratings, carrier, skill), 0.7, 1.3);
+    if (oppGK) xg *= lerp3(attr(ratings, oppGK, 'save'), 1.25, 0.8);
     return { xg: clamp(xg, 0.01, 0.85), blocker };
   };
   if (mode === 'penalty') {
-    return [{ kind: 'shot', ev: 1, xg: clamp(0.76 * lerp3(attr(ratings, carrier, 'shooting'), 0.9, 1.08), 0.6, 0.86), penalty: true }];
+    return [{ kind: 'shot', ev: 1, xg: clamp(0.76 * lerp3(attr(ratings, carrier, 'penalty'), 0.9, 1.08), 0.6, 0.86), penalty: true }];
   }
   if (!isGK && A.x > 68 && mode !== 'corner') {
-    const s = mode === 'header' ? shotXg(0.38)
-      : mode === 'freekick' && !inBoxA(A) ? { xg: clamp(0.03 + 0.025 * (attr(ratings, carrier, 'shooting') - 1) + (A.x > 82 ? 0.04 : 0), 0.02, 0.16) }
+    const s = mode === 'header' ? shotXg(0.38, 'head')
+      : mode === 'freekick' && !inBoxA(A) ? { xg: clamp(0.03 + 0.025 * (attr(ratings, carrier, 'freekick') - 1) + (A.x > 82 ? 0.04 : 0), 0.02, 0.16) }
         : shotXg();
-    const bias = (rb === 'st' || rb === 'tf' ? 0.008 : 0) + (attr(ratings, carrier, 'shooting') >= 4 ? 0.008 : 0);
+    const bias = (rb === 'st' || rb === 'tf' ? 0.008 : 0) + (attr(ratings, carrier, 'finish') >= 4 ? 0.008 : 0);
     out.push({ kind: 'shot', ev: s.xg * 1.15 * style.shoot + bias + (A.x > 88 ? 0.015 : -0.012 - (88 - A.x) * 0.0015) + (mode === 'freekick' ? 0.03 : 0), xg: s.xg, blocker: s.blocker, header: mode === 'header', freekick: mode === 'freekick' });
   }
 
@@ -162,15 +185,15 @@ function options(ctx) {
       const runLen = clamp(offLine - RA.x + 8, 9, 17);
       const TA = { x: Math.min(L - 4, RA.x + runLen), y: clamp(RA.y + toward, 4, W - 4) };
       const T = fromA(TA, side);
-      const tR = dist(pos[m], T) / lerp3(attr(ratings, m, 'pace'), 6.2, 8.2);
+      const tR = dist(pos[m], T) / lerp3(attr(ratings, m, 'runPace'), 6.2, 8.2);
       let beat = null, tD = Infinity;
       for (const o of opps) {
-        const t = dist(pos[o], T) / lerp3(attr(ratings, o, 'pace'), 6.0, 7.8) + 0.25;
+        const t = dist(pos[o], T) / lerp3(attr(ratings, o, 'chasePace'), 6.0, 7.8) + 0.25;
         if (t < tD) { tD = t; beat = o; }
       }
       const race = 1 / (1 + Math.exp(-(tD - tR) * 2.4));
       const lane = laneRisk(P, T, opps.filter((o) => o !== beat), pos, 'ground', ratings, carrier);
-      const vis = lerp3(attr(ratings, carrier, 'vision'), 0.75, 1.15);
+      const vis = lerp3(attr(ratings, carrier, 'through'), 0.75, 1.15);
       const ok = clamp(race * (1 - lane.risk) * vis * 0.75, 0.02, 0.85);
       out.push({ kind: 'through', to: m, at: T, beat, ok, ev: ok * (threat(TA) + fwd(TA.x - A.x) + 0.03) - (1 - ok) * lossCost(A) });
     }
@@ -199,11 +222,11 @@ function options(ctx) {
       for (const o of opps) {
         const isK = o === oppGK;
         const d = dist(pos[o], T);
-        const pi = isK ? (sp.a.x > L - 6.5 ? 0.26 : sp.a.x > L - 12 ? 0.09 : 0) * lerp3(attr(ratings, o, 'goalkeeping'), 0.7, 1.2)
-          : Math.exp(-((d / 4.5) ** 2)) * 0.8 * lerp3(attr(ratings, o, 'physical'), 0.8, 1.2);
+        const pi = isK ? (sp.a.x > L - 6.5 ? 0.26 : sp.a.x > L - 12 ? 0.09 : 0) * lerp3(attr(ratings, o, 'claim'), 0.7, 1.2)
+          : Math.exp(-((d / 4.5) ** 2)) * 0.8 * lerp3(attr(ratings, o, 'aerial'), 0.8, 1.2);
         if (pi > contest) { contest = pi; winner = o; }
       }
-      const ok = clamp((1 - contest) * 0.62 * lerp3(attr(ratings, carrier, 'passing'), 0.75, 1.15) * lerp3(attr(ratings, best, 'physical'), 0.85, 1.15), 0.05, 0.8);
+      const ok = clamp((1 - contest) * 0.62 * lerp3(attr(ratings, carrier, 'cross'), 0.75, 1.15) * lerp3(attr(ratings, best, 'head'), 0.85, 1.15), 0.05, 0.8);
       const value = 0.6 * xgAt(sp.a) * (sp.cut ? 0.8 : 0.38);
       out.push({ kind: 'cross', to: best, at: T, spot: sp, winner, ok, ev: ok * (value + 0.04) - (1 - ok) * lossCost(A) * 0.6 });
     }
@@ -214,7 +237,7 @@ function options(ctx) {
 
   // Dribbles.
   if (!isGK && A.x < 94 && mode !== 'freekick') {
-    const reach = lerp3(attr(ratings, carrier, 'dribbling'), 7, 11);
+    const reach = lerp3(attr(ratings, carrier, 'carry'), 7, 11);
     const roleBias = rb === 'wing' ? 0.012 : rb === 'am' ? 0.006 : rb === 'cb' ? -0.02 : 0;
     for (const deg of [0, 30, -30, 55, -55]) {
       const r = (deg * Math.PI) / 180;
@@ -224,11 +247,11 @@ function options(ctx) {
       let keep = 1, tackler = null, tp = 0;
       for (const o of opps) {
         const s = segInfo(pos[o], P, T);
-        const pi = Math.exp(-((s.d / 2.6) ** 2)) * 0.6 * lerp3(attr(ratings, o, 'defending'), 0.7, 1.25);
+        const pi = Math.exp(-((s.d / 2.6) ** 2)) * 0.6 * lerp3(attr(ratings, o, 'tackle'), 0.7, 1.25);
         keep *= 1 - pi;
         if (pi > tp) { tp = pi; tackler = { id: o, at: s.c }; }
       }
-      const risk = clamp((1 - keep) * lerp3(attr(ratings, carrier, 'dribbling'), 1.35, 0.6), 0.03, 0.9);
+      const risk = clamp((1 - keep) * lerp3(attr(ratings, carrier, 'beat'), 1.35, 0.6), 0.03, 0.9);
       const gain = (threat(TA) + fwd(TA.x - A.x) - 0.025 * carries + roleBias) * style.dribble;
       out.push({ kind: 'dribble', at: T, risk, tackler, ev: (1 - risk) * gain - risk * lossCost(A) });
     }
@@ -333,7 +356,7 @@ export function simulate(o) {
       if (movers.has(m) || m === owner) continue;
       const from = pos[m], to = shape[side][m];
       if (!to || dist(from, to) < 1.8) continue;
-      const d = dist(from, to), max = RUN_SPEED * step.duration * lerp3(attr(ratings, m, 'pace'), 0.85, 1.1), f = Math.min(1, max / d);
+      const d = dist(from, to), max = RUN_SPEED * step.duration * lerp3(attr(ratings, m, 'topSpeed'), 0.85, 1.1), f = Math.min(1, max / d);
       step.actions.push(A('run', m, { target: inPitch({ x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f }) }));
     }
     spreadOut(step.actions, pos, side, sideOf, b, new Set([...movers, owner]));
@@ -343,7 +366,7 @@ export function simulate(o) {
     let best = null, bt = Infinity;
     for (const id in cur.pos) {
       if (id === exclude || info[id]?.gk) continue;
-      const t = dist(cur.pos[id], T) / lerp3(attr(ratings, id, 'pace'), 6, 8) + R('race', steps.length, id) * 0.5;
+      const t = dist(cur.pos[id], T) / lerp3(attr(ratings, id, 'race'), 6, 8) + R('race', steps.length, id) * 0.5;
       if (t < bt) { bt = t; best = id; }
     }
     return best;
@@ -375,7 +398,7 @@ export function simulate(o) {
       const nearSide = Math.sign(SA.y - MID) || 1;
       const boxSpots = [[L - 5, MID + nearSide * 3], [L - 6, MID - nearSide * 3], [L - 11, MID], [L - 4, MID - nearSide * 7], [L - 17, MID + nearSide * 4]];
       const att = ids[side].filter((m) => m !== taker && !info[m].gk)
-        .sort((a, b) => attr(ratings, b, 'physical') - attr(ratings, a, 'physical') || toA(shapeBase[b], side).x - toA(shapeBase[a], side).x);
+        .sort((a, b) => attr(ratings, b, 'aerial') - attr(ratings, a, 'aerial') || toA(shapeBase[b], side).x - toA(shapeBase[a], side).x);
       boxSpots.forEach(([x, y], i) => { if (att[i]) { targets[att[i]] = fromA({ x, y }, side); fixed.add(att[i]); } });
       // Defenders: zonal at the posts and in the six-yard box, the rest goal-side of a runner.
       const def = ids[other(side)].filter((m) => !info[m].gk);
@@ -621,7 +644,7 @@ export function simulate(o) {
         step.caption = `${nm} takes on ${name(t)}`;
         movers.add(t); ballEnd = meet;
         const MA = toA(meet, side);
-        const foul = R('foul', steps.length) < (0.12 + (5 - attr(ratings, t, 'defending')) * 0.04) * (inBoxA(toA(meet, side)) ? 0.35 : 1);
+        const foul = R('foul', steps.length) < (0.12 + (5 - attr(ratings, t, 'tackle')) * 0.04 + (attr(ratings, t, 'aggression') - 3) * 0.02) * (inBoxA(toA(meet, side)) ? 0.35 : 1);
         queue.push(() => {
           if (foul) {
             const pen = inBoxA(MA);

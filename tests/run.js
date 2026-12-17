@@ -3,9 +3,10 @@
 // or open tests/index.html in a browser.
 
 import { separate, dist, zoneOf, makePath, viewMatrix, applyM, invertM, handlePoint, curveFromHandle, CHANNELS } from '../js/geometry.js';
-import { FORMATIONS, ROLE_BY_ID, PROFILES, fromFive, toFive, clampStat } from '../js/data.js';
-// Fixtures are written on the old 1-5 scale and stored 1-100.
-const H = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fromFive(v)]));
+import { FORMATIONS, ROLE_BY_ID, PROFILES, fromFive, toFive, clampStat, expandAttrs, ATTR_GROUPS, ATTR_IDS, OUTFIELD_ATTRS, groupRating } from '../js/data.js';
+// Fixtures are written as the old nine 1-5 ratings; players get the 30 stats from them.
+const H5 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fromFive(v)]));
+const H = (o) => expandAttrs(H5(o));
 import { SYSTEMS } from '../js/systems.js';
 import { optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween, isGoal } from '../js/playback.js';
@@ -130,8 +131,8 @@ test('role fit: wingers fit winger, anchors fit DM', () => {
 });
 
 test('fit scores stay within 0..100', () => {
-  const lo = { attrs: Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 1])) };
-  const hi = { attrs: Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 100])), positions: ['ST'] };
+  const lo = { attrs: expandAttrs(Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 1]))) };
+  const hi = { attrs: expandAttrs(Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 100]))), positions: ['ST'] };
   for (const r of ['gk', 'sk', 'cb', 'bpd', 'ifb', 'dlp', 'st', 'f9', 'wing', 'if']) { ok(roleFit(lo, r) >= 0); ok(roleFit(hi, r) <= 100); }
 });
 
@@ -200,16 +201,25 @@ test('separation: no opposing players overlap and zone counts are unchanged', ()
   }
 });
 
-test('roles: every attribute is weighted, by how much it matters', () => {
-  const outfield = ['pace', 'shooting', 'passing', 'dribbling', 'vision', 'defending', 'physical', 'stamina'];
+test('stats: 30 in 8 groups; group weights and role weights sum to 1', () => {
+  ok(ATTR_IDS.length === 30 && new Set(ATTR_IDS).size === 30, '30 distinct stats');
+  for (const g of ATTR_GROUPS) ok(Math.abs(g.attrs.reduce((a, x) => a + x.w, 0) - 1) < 1e-9, `${g.id} group weights`);
+  const all50 = Object.fromEntries(ATTR_IDS.map((k) => [k, 50]));
+  ok(ATTR_GROUPS.every((g) => groupRating(all50, g.id) === 50), 'all-50 player rates 50 everywhere');
+  const old = expandAttrs({ pace: 90, shooting: 20 });
+  ok(old.sprintSpeed === 90 && old.finishing === 20 && old.tackling === 50, 'old ratings spread to their stats');
+});
+
+test('roles: every outfield stat is weighted, by how much it matters', () => {
+  const groupW = (r, g) => ATTR_GROUPS.find((x) => x.id === g).attrs.reduce((a, x) => a + (r.w[x.id] || 0), 0);
   for (const r of Object.values(ROLE_BY_ID)) {
-    const sum = Object.values(r.w).reduce((a, b) => a + b, 0);
-    ok(Math.abs(sum - 1) < 1e-9, `${r.id} weights sum to 1`);
-    for (const k of outfield) ok(r.w[k] > 0, `${r.id} weights ${k}`);
+    ok(Math.abs(Object.values(r.w).reduce((a, b) => a + b, 0) - 1) < 1e-9, `${r.id} weights sum to 1`);
+    for (const k of OUTFIELD_ATTRS) ok(r.w[k] > 0, `${r.id} weights ${k}`);
   }
-  const st = ROLE_BY_ID.st.w, cb = ROLE_BY_ID.cb.w;
-  ok(st.defending <= 0.03 && st.shooting >= 0.35, 'striker: defending barely counts, shooting most');
-  ok(cb.shooting < cb.dribbling && cb.dribbling < 0.06 && cb.defending >= 0.35, 'center back: shooting < dribbling, both small');
+  const st = ROLE_BY_ID.st, cb = ROLE_BY_ID.cb;
+  ok(groupW(st, 'defending') - st.w.heading < 0.03 && st.w.finishing > 0.15, 'striker: tackling/marking barely count, finishing most');
+  ok(groupW(cb, 'shooting') < groupW(cb, 'dribbling') && groupW(cb, 'dribbling') < 0.08, 'center back: shooting < dribbling, both small');
+  ok(!('shotStopping' in st.w) && ROLE_BY_ID.gk.w.shotStopping > 0.3, 'keeper stats only for keepers');
 });
 
 test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {
@@ -220,7 +230,7 @@ test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {
 
 test('optimizer: ranks shapes using squad, opponent shape, tags and ratings', () => {
   const roster = Array.from({ length: 16 }, (_, i) => ({ id: 'o' + i, attrs: H({ pace: i % 2 ? 5 : 2, shooting: 3, passing: 3, dribbling: 3, vision: 3, defending: 3, physical: 3, stamina: 3, goalkeeping: i === 0 ? 5 : 1 }), positions: i === 0 ? ['GK'] : [] }));
-  const opp = { slots: F['4-4-2'].slots, tags: ['presses-high', 'slow-cbs'], ratings: H({ blPace: 1, press: 5 }) };
+  const opp = { slots: F['4-4-2'].slots, tags: ['presses-high', 'slow-cbs'], ratings: H5({ blPace: 1, press: 5 }) };
   const res = optimizeFormation(FORMATIONS, { roster, opponent: opp });
   eq(res.length, FORMATIONS.length);
   for (let i = 1; i < res.length; i++) ok(res[i - 1].total >= res[i].total, 'sorted');

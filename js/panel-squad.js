@@ -3,11 +3,11 @@ import {
   useStore, activePlan, setUI, addRosterPlayer, updateRosterPlayer, deleteRosterPlayer, clearSampleData,
   assignRoster, applyLineup, toast,
 } from './store.js';
-import { ATTRS, ROLES, ROLE_BY_ID, POSITIONS, FORMATIONS } from './data.js';
+import { ATTR_GROUPS, ROLES, ROLE_BY_ID, POSITIONS, FORMATIONS, groupRating } from './data.js';
 import { SYSTEMS } from './systems.js';
 import { roleFit, topRoles, suggestLineup, squadSystemFit, slotFit, FIT_LOW } from './analysis.js';
 import { Icon } from './icons.js';
-import { Section, Seg, Btn, ConfirmBtn, StatBar, Radar, FitChip, TextInput, Toggle, Empty, MiniShape, cx, showColor } from './ui.js';
+import { Section, Seg, Btn, ConfirmBtn, StatBar, statTone, Radar, FitChip, TextInput, Toggle, Empty, MiniShape, cx, showColor } from './ui.js';
 
 export function SquadPanel() {
   const roster = useStore((s) => s.doc.roster);
@@ -103,6 +103,7 @@ function RosterEditor({ r }) {
   const set = (patch) => updateRosterPlayer(r.id, patch);
   const togglePos = (l) => set({ positions: r.positions.includes(l) ? r.positions.filter((x) => x !== l) : [...r.positions, l] });
   const color = 'var(--accent)';
+  const isKeeper = r.positions.includes('GK');
   return html`<div class="redit">
     <div class="grid-3">
       <div class="field"><label class="field-label" for=${'rn-' + r.id}>Name</label><${TextInput} id=${'rn-' + r.id} value=${r.name} onCommit=${(v) => set({ name: v || 'Player' })} /></div>
@@ -115,13 +116,10 @@ function RosterEditor({ r }) {
       <div class="chips selectable">${POSITIONS.map(([l]) => html`<button type="button" class=${cx('chip', r.positions.includes(l) && 'on')} aria-pressed=${String(r.positions.includes(l))} onClick=${() => togglePos(l)}>${l}</button>`)}</div>
     </div>
     <div class="profile-grid">
-      <div class="attr-list">
-        ${ATTRS.map((a) => html`<div class="attr">
-          <span class="attr-name">${a.name}</span>
-          <${StatBar} label=${a.name} value=${r.attrs[a.id]} onChange=${(v) => set({ attrs: { ...r.attrs, [a.id]: v } })} />
-        </div>`)}
-      </div>
       <div class="radar-wrap"><${Radar} attrs=${r.attrs} color=${color} /></div>
+      <ul class="group-ratings">
+        ${ATTR_GROUPS.map((g) => { const v = groupRating(r.attrs, g.id); return html`<li class=${'stat-' + statTone(v)}><span>${g.name}</span><b class="tnum">${v}</b></li>`; })}
+      </ul>
     </div>
     <div class="field">
       <span class="field-label">Role fit</span>
@@ -133,6 +131,18 @@ function RosterEditor({ r }) {
         </li>`)}
       </ul>
       <button type="button" class="link-btn" onClick=${() => setShowAll(!showAll)}>${showAll ? 'Show top 3' : `Show all ${ROLES.length} roles`}</button>
+    </div>
+    <div class="field">
+      <span class="field-label">All 30 stats</span>
+      <div class="stat-groups">
+        ${ATTR_GROUPS.map((g) => html`<details class="stat-group" open=${g.id !== 'goalkeeping' || isKeeper}>
+          <summary><span>${g.name}</span><b class=${'tnum stat-' + statTone(groupRating(r.attrs, g.id))}>${groupRating(r.attrs, g.id)}</b></summary>
+          ${g.attrs.map((a) => html`<div class="attr">
+            <span class="attr-name">${a.name}</span>
+            <${StatBar} label=${a.name} value=${r.attrs[a.id]} onChange=${(v) => set({ attrs: { ...r.attrs, [a.id]: v } })} />
+          </div>`)}
+        </details>`)}
+      </div>
     </div>
     <${Toggle} id=${'ra-' + r.id} label="Available for selection" checked=${r.available !== false} onChange=${(v) => set({ available: v })} />
     <div class="field"><label class="field-label" for=${'rnotes-' + r.id}>Notes</label><${TextInput} id=${'rnotes-' + r.id} multiline rows=${2} maxLength=${280} value=${r.notes} onCommit=${(v) => set({ notes: v })} /></div>

@@ -2,7 +2,7 @@
 // Positions are meters; the home team attacks toward x = 105.
 
 import { zoneOf, clamp, PITCH, CHANNEL_NAMES, THIRD_NAMES } from './geometry.js';
-import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase, STAT_DEFAULT, clampStat, toFive, fromFive, stat } from './data.js';
+import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase, STAT_DEFAULT, clampStat, toFive, fromFive, stat, groupRating } from './data.js';
 
 export const FIT_LOW = 55;
 
@@ -247,13 +247,13 @@ export function rankFormations(candidates, opponent, opts = {}) {
 // ---- Role fit -----------------------------------------------------------
 
 const TAG_MODS = {
-  'slow-cbs': { st: { pace: 0.2 }, if: { pace: 0.15 }, pf: { pace: 0.15 }, wing: { pace: 0.1 }, tf: { pace: 0.15 } },
-  'presses-high': { cb: { passing: 0.15 }, bpd: { passing: 0.1 }, dm: { passing: 0.15 }, dlp: { vision: 0.1 }, gk: { passing: 0.15 }, sk: { passing: 0.1 } },
-  'long-balls': { cb: { physical: 0.15 }, bpd: { physical: 0.15 }, dm: { physical: 0.1 } },
-  'sits-deep': { am: { vision: 0.1, dribbling: 0.1 }, wing: { dribbling: 0.1 }, if: { shooting: 0.1 }, f9: { vision: 0.1 } },
-  'wide-overloads': { fb: { defending: 0.15 }, ifb: { defending: 0.15 }, wb: { defending: 0.15, stamina: 0.05 } },
-  'set-pieces': { cb: { physical: 0.15 }, bpd: { physical: 0.15 }, tf: { physical: 0.1 } },
-  'plays-out': { st: { stamina: 0.15 }, pf: { stamina: 0.1 }, wing: { stamina: 0.1 }, if: { stamina: 0.1 } },
+  'slow-cbs': { st: { acceleration: 0.08, sprintSpeed: 0.1, offBall: 0.04 }, if: { acceleration: 0.06, sprintSpeed: 0.08 }, pf: { sprintSpeed: 0.12 }, wing: { sprintSpeed: 0.08 }, tf: { sprintSpeed: 0.1 } },
+  'presses-high': { cb: { shortPassing: 0.1, composure: 0.05 }, bpd: { shortPassing: 0.06, composure: 0.05 }, dm: { shortPassing: 0.08, composure: 0.06 }, dlp: { vision: 0.05, composure: 0.05 }, gk: { kicking: 0.1, composure: 0.05 }, sk: { kicking: 0.06, composure: 0.04 } },
+  'long-balls': { cb: { heading: 0.08, jumping: 0.04, strength: 0.04 }, bpd: { heading: 0.08, jumping: 0.04, strength: 0.04 }, dm: { heading: 0.05, strength: 0.05 } },
+  'sits-deep': { am: { vision: 0.05, dribbling: 0.05, agility: 0.03 }, wing: { dribbling: 0.06, agility: 0.04 }, if: { finishing: 0.05, longShots: 0.05 }, f9: { vision: 0.06, composure: 0.04 } },
+  'wide-overloads': { fb: { tackling: 0.08, defAwareness: 0.07 }, ifb: { tackling: 0.08, defAwareness: 0.07 }, wb: { tackling: 0.08, defAwareness: 0.07, stamina: 0.05 } },
+  'set-pieces': { cb: { heading: 0.1, jumping: 0.05 }, bpd: { heading: 0.1, jumping: 0.05 }, tf: { heading: 0.06, jumping: 0.04 } },
+  'plays-out': { st: { workRate: 0.08, stamina: 0.07 }, pf: { workRate: 0.06, stamina: 0.04 }, wing: { workRate: 0.05, stamina: 0.05 }, if: { workRate: 0.05, stamina: 0.05 } },
 };
 
 export function modsForTags(tags = []) {
@@ -406,7 +406,7 @@ export function optimizeFormation(candidates, { roster = [], opponent = {} } = {
     const lu = hasSquad ? suggestLineup(c.slots, roster, tags) : null;
     const xi = lu ? lu.lineup.filter((l) => l.player) : [];
     const avg = (roles, attr) => {
-      const xs = xi.filter((l) => roles.includes(l.role) || roles.includes(roleBase(l.role))).map((l) => stat(l.player.attrs, attr));
+      const xs = xi.filter((l) => roles.includes(l.role) || roles.includes(roleBase(l.role))).map((l) => toFive(groupRating(l.player.attrs, attr)));
       return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 3;
     };
     const f = formationFeatures(c.slots);

@@ -280,41 +280,123 @@ export const toFive = (v) => 1 + (4 * (clampStat(v ?? STAT_DEFAULT) - 1)) / 99;
 export const fromFive = (v) => clampStat(1 + ((v - 1) * 99) / 4);
 export const stat = (obj, k, d = STAT_DEFAULT) => toFive(obj?.[k] ?? d);
 
-// Player attributes, rated 1-100.
-export const ATTRS = [
-  { id: 'pace', name: 'Pace', short: 'PAC' },
-  { id: 'shooting', name: 'Shooting', short: 'SHO' },
-  { id: 'passing', name: 'Passing', short: 'PAS' },
-  { id: 'dribbling', name: 'Dribbling', short: 'DRI' },
-  { id: 'vision', name: 'Vision', short: 'VIS' },
-  { id: 'defending', name: 'Defending', short: 'DEF' },
-  { id: 'physical', name: 'Physical', short: 'PHY' },
-  { id: 'stamina', name: 'Stamina', short: 'STA' },
-  { id: 'goalkeeping', name: 'Goalkeeping', short: 'GK' },
+// Player attributes: 30 stats in 8 groups, rated 1-100. A group's rating (the
+// six radar categories, plus Mental and Goalkeeping) is a weighted blend of its stats.
+export const ATTR_GROUPS = [
+  { id: 'pace', name: 'Pace', short: 'PAC', attrs: [
+    { id: 'acceleration', name: 'Acceleration', w: 0.45 },
+    { id: 'sprintSpeed', name: 'Sprint speed', w: 0.55 },
+  ] },
+  { id: 'shooting', name: 'Shooting', short: 'SHO', attrs: [
+    { id: 'finishing', name: 'Finishing', w: 0.45 },
+    { id: 'shotPower', name: 'Shot power', w: 0.2 },
+    { id: 'longShots', name: 'Long shots', w: 0.2 },
+    { id: 'offBall', name: 'Attacking movement', w: 0.15 },
+  ] },
+  { id: 'passing', name: 'Passing', short: 'PAS', attrs: [
+    { id: 'shortPassing', name: 'Short passing', w: 0.35 },
+    { id: 'longPassing', name: 'Long passing', w: 0.2 },
+    { id: 'crossing', name: 'Crossing', w: 0.15 },
+    { id: 'vision', name: 'Vision', w: 0.2 },
+    { id: 'setPieces', name: 'Set pieces', w: 0.1 },
+  ] },
+  { id: 'dribbling', name: 'Dribbling', short: 'DRI', attrs: [
+    { id: 'dribbling', name: 'Dribbling', w: 0.4 },
+    { id: 'ballControl', name: 'Ball control', w: 0.35 },
+    { id: 'agility', name: 'Agility', w: 0.15 },
+    { id: 'balance', name: 'Balance', w: 0.1 },
+  ] },
+  { id: 'defending', name: 'Defending', short: 'DEF', attrs: [
+    { id: 'defAwareness', name: 'Defensive awareness', w: 0.3 },
+    { id: 'tackling', name: 'Tackling', w: 0.35 },
+    { id: 'interceptions', name: 'Interceptions', w: 0.25 },
+    { id: 'heading', name: 'Heading', w: 0.1 },
+  ] },
+  { id: 'physical', name: 'Physical', short: 'PHY', attrs: [
+    { id: 'strength', name: 'Strength', w: 0.4 },
+    { id: 'stamina', name: 'Stamina', w: 0.3 },
+    { id: 'aggression', name: 'Aggression', w: 0.2 },
+    { id: 'jumping', name: 'Jumping', w: 0.1 },
+  ] },
+  { id: 'mental', name: 'Mental', short: 'MEN', attrs: [
+    { id: 'composure', name: 'Composure', w: 0.35 },
+    { id: 'reactions', name: 'Reactions', w: 0.35 },
+    { id: 'workRate', name: 'Work rate', w: 0.3 },
+  ] },
+  { id: 'goalkeeping', name: 'Goalkeeping', short: 'GK', attrs: [
+    { id: 'shotStopping', name: 'Shot stopping', w: 0.5 },
+    { id: 'handling', name: 'Handling', w: 0.2 },
+    { id: 'commandOfArea', name: 'Command of area', w: 0.2 },
+    { id: 'kicking', name: 'Kicking', w: 0.1 },
+  ] },
 ];
+export const ATTRS = ATTR_GROUPS.flatMap((g) => g.attrs.map((a) => ({ ...a, group: g.id })));
+export const ATTR_IDS = ATTRS.map((a) => a.id);
+export const GK_ATTRS = ATTR_GROUPS.find((g) => g.id === 'goalkeeping').attrs.map((a) => a.id);
+export const OUTFIELD_ATTRS = ATTR_IDS.filter((k) => !GK_ATTRS.includes(k));
+export const GROUP_BY_ID = Object.fromEntries(ATTR_GROUPS.map((g) => [g.id, g]));
+export const RADAR_GROUPS = ATTR_GROUPS.filter((g) => !['mental', 'goalkeeping'].includes(g.id));
 
-// Roles weight every attribute (goalkeeping aside for outfielders), each by how much
-// it matters there: a striker's defending counts a little, a CB's dribbling a bit more
-// than their shooting. Weights sum to 1. `base` groups modern variants under the
-// classic role for zone and ranking logic.
+// A group rating (1-100) from a player's stats.
+export function groupRating(attrs, groupId) {
+  const g = GROUP_BY_ID[groupId];
+  if (!g) return clampStat(attrs?.[groupId]);
+  return clampStat(g.attrs.reduce((s, a) => s + a.w * clampStat(attrs?.[a.id] ?? STAT_DEFAULT), 0));
+}
+// Average of several stats on the engine's 1..5 scale.
+export const mix = (attrs, keys) => keys.reduce((s, k) => s + stat(attrs, k), 0) / keys.length;
+
+// Players saved with the old 9 ratings get all 30 stats, each from its closest old one.
+const LEGACY = {
+  acceleration: ['pace'], sprintSpeed: ['pace'],
+  finishing: ['shooting'], shotPower: ['shooting'], longShots: ['shooting'], offBall: ['shooting', 'vision'],
+  shortPassing: ['passing'], longPassing: ['passing'], crossing: ['passing'], vision: ['vision'], setPieces: ['passing', 'shooting'],
+  dribbling: ['dribbling'], ballControl: ['dribbling', 'passing'], agility: ['dribbling'], balance: ['dribbling', 'physical'],
+  defAwareness: ['defending'], tackling: ['defending'], interceptions: ['defending', 'vision'], heading: ['physical'],
+  strength: ['physical'], stamina: ['stamina'], aggression: ['physical', 'defending'], jumping: ['physical'],
+  composure: ['vision', 'dribbling'], reactions: ['vision'], workRate: ['stamina'],
+  shotStopping: ['goalkeeping'], handling: ['goalkeeping'], commandOfArea: ['goalkeeping'], kicking: ['goalkeeping', 'passing'],
+};
+export const isLegacyAttrs = (a) => !!a && 'pace' in a && !('acceleration' in a);
+export function expandAttrs(old = {}) {
+  return Object.fromEntries(Object.entries(LEGACY).map(([k, from]) => [k, clampStat(from.reduce((s, f) => s + (old[f] ?? STAT_DEFAULT), 0) / from.length)]));
+}
+
+// Role weights. The big numbers follow the EA Sports FC position-rating formulas
+// (e.g. striker: finishing, attacking movement, shot power, heading, ball control),
+// mapped onto these 30 stats; modern roles tilt the nearest classic formula. Every
+// other outfield stat then gets a small floor, so nothing is ignored: a striker's
+// tackling barely registers, a center back's ball control counts more than their
+// finishing. Weights are normalised to sum to 1.
+const OUTFIELD_FLOOR = 0.8, GK_FLOOR = 0.3;
+function weights(base, gk = false) {
+  const w = {};
+  for (const k of OUTFIELD_ATTRS) w[k] = base[k] ?? (gk ? GK_FLOOR : OUTFIELD_FLOOR);
+  for (const k of GK_ATTRS) w[k] = base[k] ?? 0;
+  const total = Object.values(w).reduce((a, b) => a + b, 0);
+  return Object.fromEntries(Object.entries(w).filter(([, v]) => v > 0).map(([k, v]) => [k, v / total]));
+}
+const R = (id, base, name, short, w, gk = false) => ({ id, base, name, short, w: weights(w, gk) });
+
+// `base` groups modern variants under the classic role for zone and ranking logic.
 export const ROLES = [
-  { id: 'gk', base: 'gk', name: 'Goalkeeper', short: 'GK', w: { goalkeeping: 0.62, passing: 0.08, physical: 0.08, vision: 0.06, pace: 0.05, defending: 0.04, stamina: 0.03, dribbling: 0.02, shooting: 0.02 } },
-  { id: 'sk', base: 'gk', name: 'Sweeper keeper', short: 'SK', w: { goalkeeping: 0.48, passing: 0.14, pace: 0.1, vision: 0.09, physical: 0.06, dribbling: 0.04, defending: 0.04, stamina: 0.03, shooting: 0.02 } },
-  { id: 'cb', base: 'cb', name: 'Center back', short: 'CB', w: { defending: 0.4, physical: 0.2, pace: 0.13, passing: 0.09, vision: 0.06, stamina: 0.06, dribbling: 0.04, shooting: 0.02 } },
-  { id: 'bpd', base: 'cb', name: 'Ball-playing defender', short: 'BPD', w: { defending: 0.3, passing: 0.2, physical: 0.13, vision: 0.12, pace: 0.1, dribbling: 0.07, stamina: 0.05, shooting: 0.03 } },
-  { id: 'fb', base: 'fb', name: 'Fullback', short: 'FB', w: { defending: 0.25, pace: 0.22, stamina: 0.18, passing: 0.1, dribbling: 0.08, physical: 0.07, vision: 0.06, shooting: 0.04 } },
-  { id: 'ifb', base: 'fb', name: 'Inverted fullback', short: 'IFB', w: { passing: 0.22, defending: 0.22, vision: 0.15, stamina: 0.12, pace: 0.1, dribbling: 0.09, physical: 0.06, shooting: 0.04 } },
-  { id: 'wb', base: 'wb', name: 'Wingback', short: 'WB', w: { pace: 0.22, stamina: 0.22, dribbling: 0.13, passing: 0.13, defending: 0.12, vision: 0.07, physical: 0.06, shooting: 0.05 } },
-  { id: 'dm', base: 'dm', name: 'Defensive mid', short: 'DM', w: { defending: 0.32, passing: 0.2, physical: 0.16, stamina: 0.12, vision: 0.1, pace: 0.05, dribbling: 0.03, shooting: 0.02 } },
-  { id: 'dlp', base: 'dm', name: 'Deep-lying playmaker', short: 'DLP', w: { passing: 0.32, vision: 0.28, defending: 0.1, dribbling: 0.09, stamina: 0.07, physical: 0.06, shooting: 0.04, pace: 0.04 } },
-  { id: 'b2b', base: 'b2b', name: 'Box-to-box mid', short: 'B2B', w: { stamina: 0.25, defending: 0.15, passing: 0.14, physical: 0.13, shooting: 0.1, dribbling: 0.08, vision: 0.08, pace: 0.07 } },
-  { id: 'am', base: 'am', name: 'Attacking mid', short: 'AM', w: { vision: 0.25, passing: 0.24, dribbling: 0.2, shooting: 0.14, pace: 0.06, stamina: 0.05, physical: 0.03, defending: 0.03 } },
-  { id: 'wing', base: 'wing', name: 'Winger', short: 'W', w: { pace: 0.3, dribbling: 0.27, passing: 0.12, shooting: 0.08, vision: 0.08, stamina: 0.08, physical: 0.04, defending: 0.03 } },
-  { id: 'if', base: 'wing', name: 'Inside forward', short: 'IF', w: { dribbling: 0.24, shooting: 0.24, pace: 0.24, vision: 0.1, passing: 0.07, stamina: 0.05, physical: 0.04, defending: 0.02 } },
-  { id: 'st', base: 'st', name: 'Striker', short: 'ST', w: { shooting: 0.4, pace: 0.2, dribbling: 0.12, physical: 0.1, vision: 0.06, passing: 0.05, stamina: 0.05, defending: 0.02 } },
-  { id: 'f9', base: 'st', name: 'False nine', short: 'F9', w: { passing: 0.24, vision: 0.24, dribbling: 0.2, shooting: 0.15, pace: 0.06, stamina: 0.05, physical: 0.04, defending: 0.02 } },
-  { id: 'pf', base: 'st', name: 'Pressing forward', short: 'PF', w: { stamina: 0.26, pace: 0.2, shooting: 0.2, defending: 0.12, physical: 0.08, dribbling: 0.06, passing: 0.04, vision: 0.04 } },
-  { id: 'tf', base: 'tf', name: 'Target forward', short: 'TF', w: { physical: 0.36, shooting: 0.26, passing: 0.12, stamina: 0.08, vision: 0.06, dribbling: 0.05, pace: 0.05, defending: 0.02 } },
+  R('gk', 'gk', 'Goalkeeper', 'GK', { shotStopping: 42, handling: 21, commandOfArea: 21, kicking: 5, reactions: 11 }, true),
+  R('sk', 'gk', 'Sweeper keeper', 'SK', { shotStopping: 32, handling: 15, commandOfArea: 20, kicking: 13, reactions: 8, shortPassing: 5, acceleration: 4, composure: 3 }, true),
+  R('cb', 'cb', 'Center back', 'CB', { tackling: 27, defAwareness: 14, interceptions: 13, strength: 10, heading: 10, aggression: 7, reactions: 5, shortPassing: 5, ballControl: 4, jumping: 3, sprintSpeed: 2 }),
+  R('bpd', 'cb', 'Ball-playing defender', 'BPD', { tackling: 20, defAwareness: 12, interceptions: 12, shortPassing: 10, longPassing: 8, strength: 8, heading: 8, ballControl: 7, aggression: 5, reactions: 5, vision: 4, composure: 4, jumping: 3, sprintSpeed: 2 }),
+  R('fb', 'fb', 'Fullback', 'FB', { tackling: 25, interceptions: 12, crossing: 9, stamina: 8, reactions: 8, defAwareness: 8, sprintSpeed: 7, ballControl: 7, shortPassing: 7, acceleration: 5, heading: 4 }),
+  R('ifb', 'fb', 'Inverted fullback', 'IFB', { tackling: 20, interceptions: 13, shortPassing: 13, ballControl: 9, reactions: 8, defAwareness: 8, stamina: 7, longPassing: 6, vision: 6, sprintSpeed: 5, acceleration: 4, composure: 4 }),
+  R('wb', 'wb', 'Wingback', 'WB', { tackling: 19, crossing: 12, interceptions: 12, stamina: 10, shortPassing: 10, reactions: 8, ballControl: 8, defAwareness: 7, sprintSpeed: 6, acceleration: 4, dribbling: 4 }),
+  R('dm', 'dm', 'Defensive mid', 'DM', { tackling: 17, interceptions: 14, shortPassing: 14, ballControl: 10, longPassing: 10, defAwareness: 9, reactions: 7, stamina: 6, aggression: 5, strength: 4, vision: 4 }),
+  R('dlp', 'dm', 'Deep-lying playmaker', 'DLP', { shortPassing: 17, longPassing: 16, vision: 16, ballControl: 13, reactions: 8, interceptions: 8, composure: 6, tackling: 6, stamina: 5, defAwareness: 5 }),
+  R('b2b', 'b2b', 'Box-to-box mid', 'B2B', { shortPassing: 14, stamina: 12, ballControl: 12, longPassing: 9, vision: 9, tackling: 8, reactions: 8, interceptions: 7, offBall: 6, dribbling: 6, workRate: 6, longShots: 5, strength: 3 }),
+  R('am', 'am', 'Attacking mid', 'AM', { shortPassing: 16, ballControl: 15, vision: 14, dribbling: 13, offBall: 9, finishing: 7, reactions: 7, longShots: 5, acceleration: 4, agility: 3, composure: 3, sprintSpeed: 2, shotPower: 2 }),
+  R('wing', 'wing', 'Winger', 'W', { dribbling: 16, ballControl: 14, finishing: 10, crossing: 9, offBall: 9, shortPassing: 9, acceleration: 7, reactions: 7, sprintSpeed: 6, vision: 6, longShots: 4, agility: 3 }),
+  R('if', 'wing', 'Inside forward', 'IF', { dribbling: 16, finishing: 15, ballControl: 13, offBall: 12, acceleration: 7, reactions: 7, sprintSpeed: 6, shortPassing: 6, vision: 5, longShots: 5, agility: 4, crossing: 3, shotPower: 3, composure: 3 }),
+  R('st', 'st', 'Striker', 'ST', { finishing: 20, offBall: 13, ballControl: 10, heading: 10, shotPower: 10, reactions: 8, dribbling: 7, sprintSpeed: 5, strength: 5, shortPassing: 5, acceleration: 4, longShots: 3 }),
+  R('f9', 'st', 'False nine', 'F9', { ballControl: 15, dribbling: 14, offBall: 13, finishing: 11, reactions: 9, shortPassing: 9, vision: 8, acceleration: 5, sprintSpeed: 5, shotPower: 5, longShots: 4, heading: 2 }),
+  R('pf', 'st', 'Pressing forward', 'PF', { finishing: 16, offBall: 12, stamina: 9, workRate: 9, ballControl: 8, reactions: 8, sprintSpeed: 6, shotPower: 6, acceleration: 5, aggression: 5, dribbling: 5, heading: 5, tackling: 4, shortPassing: 4 }),
+  R('tf', 'tf', 'Target forward', 'TF', { heading: 16, finishing: 15, strength: 14, offBall: 11, ballControl: 9, jumping: 8, shotPower: 8, reactions: 7, shortPassing: 7, balance: 3, composure: 2 }),
 ];
 export const ROLE_BY_ID = Object.fromEntries(ROLES.map((r) => [r.id, r]));
 export const roleBase = (id) => ROLE_BY_ID[id]?.base || id;

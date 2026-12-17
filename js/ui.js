@@ -1,7 +1,7 @@
 // Shared UI building blocks.
 import { html, useState, useEffect, useRef } from './lib.js';
 import { Icon } from './icons.js';
-import { ATTRS, STAT_DEFAULT, clampStat } from './data.js';
+import { RADAR_GROUPS, groupRating, STAT_DEFAULT, clampStat } from './data.js';
 
 export const cx = (...xs) => xs.filter(Boolean).join(' ');
 
@@ -189,13 +189,13 @@ export function FitChip({ fit, label }) {
 }
 
 // Attribute radar chart.
-export function Radar({ attrs, color = 'var(--accent)', size = 168, keys = ATTRS.filter((a) => a.id !== 'goalkeeping') }) {
+export function Radar({ attrs, color = 'var(--accent)', size = 168, keys = RADAR_GROUPS }) {
   const n = keys.length, R = size / 2 - 22, c = size / 2;
   const pt = (i, r) => {
     const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
     return [c + Math.cos(a) * r, c + Math.sin(a) * r];
   };
-  const poly = keys.map((k, i) => pt(i, (R * clampStat(attrs?.[k.id] ?? STAT_DEFAULT)) / 100).join(',')).join(' ');
+  const poly = keys.map((k, i) => pt(i, (R * groupRating(attrs, k.id)) / 100).join(',')).join(' ');
   return html`<svg class="radar" viewBox=${`0 0 ${size} ${size}`} width=${size} height=${size} role="img" aria-label="Attribute profile">
     ${[1, 2, 3, 4, 5].map((l) => html`<polygon points=${keys.map((_, i) => pt(i, (R * l) / 5).join(',')).join(' ')} class=${l === 5 ? 'radar-ring outer' : 'radar-ring'} />`)}
     ${keys.map((_, i) => { const [x, y] = pt(i, R); return html`<line x1=${c} y1=${c} x2=${x} y2=${y} class="radar-spoke" />`; })}

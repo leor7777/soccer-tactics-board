@@ -8,7 +8,7 @@ import { FORMATIONS, ROLE_BY_ID, PROFILES, fromFive, toFive, clampStat, expandAt
 const H5 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fromFive(v)]));
 const H = (o) => expandAttrs(H5(o));
 import { SYSTEMS } from '../js/systems.js';
-import { optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
+import { playerOverall, roleRating, optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween, isGoal } from '../js/playback.js';
 import { simulate, xgAt } from '../js/sim.js';
 import { SET_PIECE_TYPES, buildSetPiece } from '../js/setpieces.js';
@@ -220,6 +220,20 @@ test('roles: every outfield stat is weighted, by how much it matters', () => {
   ok(groupW(st, 'defending') - st.w.heading < 0.03 && st.w.finishing > 0.15, 'striker: tackling/marking barely count, finishing most');
   ok(groupW(cb, 'shooting') < groupW(cb, 'dribbling') && groupW(cb, 'dribbling') < 0.08, 'center back: shooting < dribbling, both small');
   ok(!('shotStopping' in st.w) && ROLE_BY_ID.gk.w.shotStopping > 0.3, 'keeper stats only for keepers');
+});
+
+test('overall: rated at the primary position in its best role, or the coach\'s pick', () => {
+  const all = (v) => Object.fromEntries(ATTR_IDS.map((k) => [k, v]));
+  ok(roleRating({ attrs: all(70) }, 'st') === 70, 'a flat 70 player rates 70 in any role');
+  const fin = { ...all(60), finishing: 95, offBall: 90, shotPower: 85, heading: 40, strength: 40, jumping: 40 };
+  const o = playerOverall({ attrs: fin, positions: ['ST', 'LW'] });
+  ok(o.position === 'ST' && ['st', 'pf', 'tf', 'f9'].includes(o.role) && o.role !== 'tf' && o.auto, 'best striker role, not target forward');
+  ok(o.ovr === Math.max(...o.options.map((x) => x.ovr)), 'auto picks the highest');
+  const lw = playerOverall({ attrs: fin, positions: ['LW', 'ST'] });
+  ok(lw.position === 'LW' && ['wing', 'if'].includes(lw.role), 'first position is primary');
+  const pick = playerOverall({ attrs: fin, positions: ['ST'], primaryRole: 'tf' });
+  ok(pick.role === 'tf' && !pick.auto && pick.ovr === roleRating({ attrs: fin }, 'tf'), 'coach can pick the role');
+  ok(playerOverall({ attrs: fin, positions: ['ST'], primaryRole: 'cb' }).role !== 'cb', 'a role not played at that position falls back to auto');
 });
 
 test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {

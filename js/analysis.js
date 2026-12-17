@@ -2,7 +2,7 @@
 // Positions are meters; the home team attacks toward x = 105.
 
 import { zoneOf, clamp, PITCH, CHANNEL_NAMES, THIRD_NAMES } from './geometry.js';
-import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase, STAT_DEFAULT, clampStat, toFive, fromFive, stat, groupRating } from './data.js';
+import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase, STAT_DEFAULT, clampStat, toFive, fromFive, stat, groupRating, ROLES, POSITION_ROLES } from './data.js';
 
 export const FIT_LOW = 55;
 
@@ -283,6 +283,28 @@ export function roleFit(player, roleId, mods = {}) {
   // Every attribute counts, so scores bunch toward a player's overall level; this
   // scale keeps an all-50 player near 48 and a strong specialist in the 90s.
   return Math.round(clamp((s - 2.18) / 2.4, 0, 1) * 100);
+}
+
+// A role's rating on the 1-100 scale: the plain weighted average of the player's
+// stats with that role's weights (no stretch, no bonuses).
+export function roleRating(player, roleId) {
+  const role = ROLE_BY_ID[roleId];
+  if (!role || !player) return 0;
+  let s = 0;
+  for (const [k, v] of Object.entries(role.w)) s += v * clampStat(player.attrs?.[k] ?? STAT_DEFAULT);
+  return Math.round(s);
+}
+
+// Overall: rated at the player's primary position (the first one listed), in the
+// role that suits them best there, unless the coach picked a role (player.primaryRole).
+// With no positions set, the best role anywhere.
+export function playerOverall(player) {
+  const position = player?.positions?.[0] || null;
+  const ids = (position && POSITION_ROLES[position]) || ROLES.map((r) => r.id);
+  const options = ids.map((id) => ({ role: id, ovr: roleRating(player, id) })).sort((a, b) => b.ovr - a.ovr);
+  const chosen = player?.primaryRole && ids.includes(player.primaryRole) ? options.find((o) => o.role === player.primaryRole) : null;
+  const pick = chosen || options[0];
+  return { ovr: pick.ovr, role: pick.role, position, auto: !chosen, options };
 }
 
 export function slotFit(player, slotLike, mods = {}) {

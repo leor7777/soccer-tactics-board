@@ -512,6 +512,19 @@ button.shape-card:hover, .shape-card:hover { border-color: var(--line-2); transf
 .rname small { color: var(--fg-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtop { display: inline-flex; align-items: center; gap: 6px; }
 .rtop small { font-family: var(--font-display); font-weight: 700; color: var(--fg-2); font-size: 13px; }
+.ovr { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 7px; background: color-mix(in srgb, var(--stat) 16%, transparent); border: 1px solid color-mix(in srgb, var(--stat) 45%, transparent); }
+.ovr b { color: var(--stat); font-family: var(--font-display); font-weight: 800; font-size: 15px; }
+.ovr.big { flex-direction: column; width: 64px; height: 64px; border-radius: 12px; gap: 0; }
+.ovr.big b { font-size: 30px; line-height: 1; }
+.ovr.big small { font-family: var(--font-display); font-weight: 700; font-size: 10px; letter-spacing: 0.08em; color: var(--fg-3); }
+.ovr-card { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.ovr-info { display: grid; gap: 2px; min-width: 0; }
+.ovr-info strong { font-size: 14px; }
+.ovr-info small { color: var(--fg-3); font-size: 12px; }
+.ovr-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mini-select { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--fg-3); }
+.mini-select select { font: inherit; font-size: 12px; color: var(--fg); background: var(--raised); border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; max-width: 170px; }
+.chip.primary { box-shadow: 0 0 0 2px var(--accent) inset; font-weight: 700; }
 .redit { display: grid; gap: 14px; padding: 12px; border-top: 1px solid var(--line); animation: fade-down 0.3s var(--ease) both; }
 .profile-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
 .group-ratings { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 12.5px; }

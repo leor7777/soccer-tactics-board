@@ -409,6 +409,21 @@ export const POSITIONS = [
 ];
 export const POSITION_ROLE = Object.fromEntries(POSITIONS);
 
+// The roles a player can be assigned at each position, for their overall rating.
+export const POSITION_ROLES = {
+  GK: ['gk', 'sk'],
+  LCB: ['cb', 'bpd'], CB: ['cb', 'bpd'], RCB: ['cb', 'bpd'],
+  LB: ['fb', 'ifb', 'wb'], RB: ['fb', 'ifb', 'wb'],
+  LWB: ['wb', 'fb'], RWB: ['wb', 'fb'],
+  CDM: ['dm', 'dlp', 'b2b'], LDM: ['dm', 'dlp', 'b2b'], RDM: ['dm', 'dlp', 'b2b'],
+  LCM: ['b2b', 'dlp', 'am', 'dm'], CM: ['b2b', 'dlp', 'am', 'dm'], RCM: ['b2b', 'dlp', 'am', 'dm'],
+  LM: ['wing', 'wb', 'b2b'], RM: ['wing', 'wb', 'b2b'],
+  CAM: ['am', 'f9'], LAM: ['am', 'wing', 'if'], RAM: ['am', 'wing', 'if'],
+  LW: ['wing', 'if'], RW: ['wing', 'if'],
+  ST: ['st', 'pf', 'tf', 'f9'], LS: ['st', 'pf', 'tf'], RS: ['st', 'pf', 'tf'],
+  CF: ['f9', 'tf', 'st'],
+};
+
 export const TAGS = [
   { id: 'presses-high', name: 'Presses high' },
   { id: 'sits-deep', name: 'Sits deep' },

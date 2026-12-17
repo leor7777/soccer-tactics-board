@@ -5,7 +5,7 @@ import {
 } from './store.js';
 import { ATTR_GROUPS, ROLES, ROLE_BY_ID, POSITIONS, FORMATIONS, groupRating } from './data.js';
 import { SYSTEMS } from './systems.js';
-import { roleFit, topRoles, suggestLineup, squadSystemFit, slotFit, FIT_LOW } from './analysis.js';
+import { roleFit, topRoles, suggestLineup, squadSystemFit, slotFit, FIT_LOW, playerOverall } from './analysis.js';
 import { Icon } from './icons.js';
 import { Section, Seg, Btn, ConfirmBtn, StatBar, statTone, Radar, FitChip, TextInput, Toggle, Empty, MiniShape, cx, showColor } from './ui.js';
 
@@ -64,6 +64,33 @@ function useRosterDrag() {
   return [start, el];
 }
 
+function Ovr({ value, big }) {
+  return html`<span class=${cx('ovr', 'stat-' + statTone(value), big && 'big')}><b class="tnum">${value}</b>${big ? html`<small>OVR</small>` : null}</span>`;
+}
+
+// Overall card: rating at the primary position, the role it's rated in, and controls
+// to pick which listed position is primary and to override the auto role.
+function OverallCard({ r, set }) {
+  const o = playerOverall(r);
+  const setPrimary = (pos) => set({ positions: [pos, ...r.positions.filter((x) => x !== pos)], primaryRole: null });
+  return html`<div class="ovr-card">
+    <${Ovr} value=${o.ovr} big />
+    <div class="ovr-info">
+      <strong>${ROLE_BY_ID[o.role].name}</strong>
+      <small>${o.position ? html`at ${o.position}, ${o.auto ? 'best role there' : 'your pick'}` : 'No position set: best role anywhere'}</small>
+      <div class="ovr-controls">
+        ${r.positions.length > 1 ? html`<label class="mini-select"><span>Primary</span>
+          <select value=${o.position} onChange=${(e) => setPrimary(e.currentTarget.value)}>${r.positions.map((p) => html`<option value=${p}>${p}</option>`)}</select></label>` : null}
+        <label class="mini-select"><span>Role</span>
+          <select value=${o.auto ? '' : o.role} onChange=${(e) => set({ primaryRole: e.currentTarget.value || null })}>
+            <option value="">Auto</option>
+            ${o.options.map((x) => html`<option value=${x.role}>${ROLE_BY_ID[x.role].name} · ${x.ovr}</option>`)}
+          </select></label>
+      </div>
+    </div>
+  </div>`;
+}
+
 function RosterList() {
   const roster = useStore((s) => s.doc.roster);
   const openId = useStore((s) => s.ui.rosterId);
@@ -76,7 +103,7 @@ function RosterList() {
     <p class="muted small">Drag a player by the grip onto a spot on the pitch, or open their profile.</p>
     <ul class="roster">
       ${roster.map((r) => {
-        const top = topRoles(r, 1)[0];
+        const o = playerOverall(r);
         const open = openId === r.id;
         return html`<li class=${cx('rrow', open && 'open', r.available === false && 'out')}>
           <div class="rrow-head">
@@ -85,7 +112,7 @@ function RosterList() {
               <span class="rnum tnum">${r.number}</span>
               <span class="rname"><strong>${r.name}</strong><small>${r.positions.join(' · ') || 'No positions set'}${r.available === false ? ' · Unavailable' : ''}</small></span>
               ${onPitch.has(r.id) ? html`<span class="badge">XI</span>` : null}
-              <span class="rtop"><small>${ROLE_BY_ID[top.role].short}</small><${FitChip} fit=${top.score} /></span>
+              <span class="rtop" title=${`${o.ovr} overall as ${ROLE_BY_ID[o.role].name}${o.position ? ` (${o.position})` : ''}`}><small>${ROLE_BY_ID[o.role].short}</small><${Ovr} value=${o.ovr} /></span>
             </button>
           </div>
           ${open ? html`<${RosterEditor} r=${r} />` : null}
@@ -112,8 +139,9 @@ function RosterEditor({ r }) {
       <div class="field"><span class="field-label">Foot</span>
         <${Seg} size="sm" label="Preferred foot" value=${r.foot} onChange=${(v) => set({ foot: v })} options=${[{ value: 'L', label: 'L' }, { value: 'R', label: 'R' }, { value: 'B', label: 'Both' }]} /></div>
     </div>
-    <div class="field"><span class="field-label">Preferred positions</span>
-      <div class="chips selectable">${POSITIONS.map(([l]) => html`<button type="button" class=${cx('chip', r.positions.includes(l) && 'on')} aria-pressed=${String(r.positions.includes(l))} onClick=${() => togglePos(l)}>${l}</button>`)}</div>
+    <${OverallCard} r=${r} set=${set} />
+    <div class="field"><span class="field-label">Preferred positions <small class="muted">(first one is primary)</small></span>
+      <div class="chips selectable">${POSITIONS.map(([l]) => html`<button type="button" class=${cx('chip', r.positions.includes(l) && 'on', r.positions[0] === l && 'primary')} aria-pressed=${String(r.positions.includes(l))} aria-label=${r.positions[0] === l ? `${l}, primary position` : l} onClick=${() => togglePos(l)}>${l}</button>`)}</div>
     </div>
     <div class="profile-grid">
       <div class="radar-wrap"><${Radar} attrs=${r.attrs} color=${color} /></div>

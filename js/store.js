@@ -8,7 +8,7 @@ import { slotToPoint, pointToSlot, assign } from './analysis.js';
 import { buildTimeline, BALL_ACTIONS } from './playback.js';
 import { dist, separate } from './geometry.js';
 import { SYSTEM_BY_ID } from './systems.js';
-import { POSITION_ROLE, roleBase } from './data.js';
+import { POSITION_ROLE, roleBase, fromFive } from './data.js';
 import { buildSetPiece, sampleSetPieces } from './setpieces.js';
 import { effectiveTactics, instructionsFor, teamShapes } from './shape.js';
 import { buildLibraryPlay } from './library.js';
@@ -249,6 +249,14 @@ function migrate(doc) {
   doc.opponents = doc.opponents || [];
   doc.customFormations = doc.customFormations || [];
   for (const o of doc.opponents) o.ratings = o.ratings || {};
+  // Ratings moved from 1-5 dots to 1-100. Convert once; a doc whose values are all
+  // 5 or under is from before the change (1/5 -> 1, 3/5 -> 51, 5/5 -> 100).
+  if (doc.statScale !== 100) {
+    const maps = [...doc.roster.map((r) => r.attrs || {}), ...doc.opponents.map((o) => o.ratings)];
+    const old = maps.every((m) => Object.values(m).every((v) => typeof v !== 'number' || v <= 5));
+    if (old) for (const m of maps) for (const k of Object.keys(m)) if (typeof m[k] === 'number') m[k] = fromFive(m[k]);
+    doc.statScale = 100;
+  }
   reconcileOpponents(doc);
   // Set pieces live outside game plans so routines can be reused in every game.
   if (!Array.isArray(doc.setPieces)) {
@@ -959,7 +967,7 @@ export function addRosterPlayer() {
   let n = 1; while (used.has(n)) n++;
   const r = {
     id: uid('r_'), name: 'New player', number: n, foot: 'R', positions: [], available: true, notes: '',
-    attrs: { pace: 3, shooting: 3, passing: 3, dribbling: 3, vision: 3, defending: 3, physical: 3, stamina: 3, goalkeeping: 1 },
+    attrs: { pace: 50, shooting: 50, passing: 50, dribbling: 50, vision: 50, defending: 50, physical: 50, stamina: 50, goalkeeping: 10 },
   };
   commit((doc) => { doc.roster.push(r); });
   setUI({ rosterId: r.id });

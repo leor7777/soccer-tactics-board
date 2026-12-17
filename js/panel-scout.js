@@ -9,7 +9,7 @@ import { optimizeFormation } from './analysis.js';
 import { useEffect, useRef } from './lib.js';
 import { uid } from './sample.js';
 import { Icon } from './icons.js';
-import { Section, Btn, ConfirmBtn, TextInput, ColorInput, Field, Empty, FitChip, MiniShape, Seg, Dots, CountUp, cx } from './ui.js';
+import { Section, Btn, ConfirmBtn, TextInput, ColorInput, Field, Empty, FitChip, MiniShape, Seg, StatBar, CountUp, cx } from './ui.js';
 
 export function ScoutPanel() {
   const opps = useStore((s) => s.doc.opponents);
@@ -57,11 +57,11 @@ function OpponentEditor({ o }) {
     <${Field} label="Tendencies">
       <div class="chips selectable">${TAGS.map((t) => html`<button type="button" class=${cx('chip', o.tags.includes(t.id) && 'on')} aria-pressed=${String(o.tags.includes(t.id))} onClick=${() => toggleTag(t.id)}>${t.name}</button>`)}</div>
     <//>
-    <${Field} label="Their strengths (1 weak – 5 strong)">
+    <${Field} label="Their strengths (1 weak – 100 strong)">
       <div class="ratings">
         ${OPP_RATINGS.map((r) => html`<div class="rating-row" title=${r.hint}>
           <span>${r.name}</span>
-          <${Dots} label=${r.name} value=${o.ratings?.[r.id] ?? 3} onChange=${(v) => set({ ratings: { ...(o.ratings || {}), [r.id]: v } })} />
+          <${StatBar} label=${r.name} value=${o.ratings?.[r.id]} onChange=${(v) => set({ ratings: { ...(o.ratings || {}), [r.id]: v } })} />
         </div>`)}
       </div>
     <//>

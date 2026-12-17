@@ -7,7 +7,7 @@ import { ATTRS, ROLES, ROLE_BY_ID, POSITIONS, FORMATIONS } from './data.js';
 import { SYSTEMS } from './systems.js';
 import { roleFit, topRoles, suggestLineup, squadSystemFit, slotFit, FIT_LOW } from './analysis.js';
 import { Icon } from './icons.js';
-import { Section, Seg, Btn, ConfirmBtn, Dots, Radar, FitChip, TextInput, Toggle, Empty, MiniShape, cx, showColor } from './ui.js';
+import { Section, Seg, Btn, ConfirmBtn, StatBar, Radar, FitChip, TextInput, Toggle, Empty, MiniShape, cx, showColor } from './ui.js';
 
 export function SquadPanel() {
   const roster = useStore((s) => s.doc.roster);
@@ -118,7 +118,7 @@ function RosterEditor({ r }) {
       <div class="attr-list">
         ${ATTRS.map((a) => html`<div class="attr">
           <span class="attr-name">${a.name}</span>
-          <${Dots} label=${a.name} value=${r.attrs[a.id] ?? 3} onChange=${(v) => set({ attrs: { ...r.attrs, [a.id]: v } })} />
+          <${StatBar} label=${a.name} value=${r.attrs[a.id]} onChange=${(v) => set({ attrs: { ...r.attrs, [a.id]: v } })} />
         </div>`)}
       </div>
       <div class="radar-wrap"><${Radar} attrs=${r.attrs} color=${color} /></div>

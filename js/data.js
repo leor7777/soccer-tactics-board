@@ -262,7 +262,7 @@ export const PROFILES = {
     ['Stronger attacking sides', 'Protecting a lead', 'Teams that rely on one striker']),
 };
 
-// How strong an opponent is in each area, rated 1-5. Used by the formation optimizer.
+// How strong an opponent is in each area, rated 1-100. Used by the optimizer and the sim.
 export const OPP_RATINGS = [
   { id: 'blPace', name: 'Back line pace', hint: 'How quick their defenders are' },
   { id: 'blAir', name: 'Back line in the air', hint: 'Heading and physical duels' },
@@ -272,7 +272,15 @@ export const OPP_RATINGS = [
   { id: 'wide', name: 'Wide threat', hint: 'Wingers, crosses, overlapping fullbacks' },
 ];
 
-// Player attributes, rated 1-5.
+// Ratings (player attributes and opponent strengths) are stored 1-100. The
+// engine's formulas were written on a 1-5 scale, so they read through toFive.
+export const STAT_DEFAULT = 50;
+export const clampStat = (v) => Math.max(1, Math.min(100, Math.round(+v || STAT_DEFAULT)));
+export const toFive = (v) => 1 + (4 * (clampStat(v ?? STAT_DEFAULT) - 1)) / 99;
+export const fromFive = (v) => clampStat(1 + ((v - 1) * 99) / 4);
+export const stat = (obj, k, d = STAT_DEFAULT) => toFive(obj?.[k] ?? d);
+
+// Player attributes, rated 1-100.
 export const ATTRS = [
   { id: 'pace', name: 'Pace', short: 'PAC' },
   { id: 'shooting', name: 'Shooting', short: 'SHO' },

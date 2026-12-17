@@ -3,7 +3,9 @@
 // or open tests/index.html in a browser.
 
 import { separate, dist, zoneOf, makePath, viewMatrix, applyM, invertM, handlePoint, curveFromHandle, CHANNELS } from '../js/geometry.js';
-import { FORMATIONS, ROLE_BY_ID, PROFILES } from '../js/data.js';
+import { FORMATIONS, ROLE_BY_ID, PROFILES, fromFive, toFive, clampStat } from '../js/data.js';
+// Fixtures are written on the old 1-5 scale and stored 1-100.
+const H = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fromFive(v)]));
 import { SYSTEMS } from '../js/systems.js';
 import { optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween, isGoal } from '../js/playback.js';
@@ -115,9 +117,9 @@ test('matchup report: every finding has one plain line and zones', () => {
 });
 
 // ---- roles
-const winger = { id: 'w', attrs: { pace: 5, shooting: 3, passing: 3, dribbling: 5, vision: 3, defending: 1, physical: 2, stamina: 3, goalkeeping: 1 }, positions: ['LW'] };
-const anchor = { id: 'a', attrs: { pace: 2, shooting: 2, passing: 4, dribbling: 2, vision: 3, defending: 5, physical: 4, stamina: 4, goalkeeping: 1 }, positions: ['CDM'] };
-const keeper = { id: 'k', attrs: { pace: 2, shooting: 1, passing: 3, dribbling: 1, vision: 3, defending: 2, physical: 4, stamina: 3, goalkeeping: 5 }, positions: ['GK'] };
+const winger = { id: 'w', attrs: H({ pace: 5, shooting: 3, passing: 3, dribbling: 5, vision: 3, defending: 1, physical: 2, stamina: 3, goalkeeping: 1 }), positions: ['LW'] };
+const anchor = { id: 'a', attrs: H({ pace: 2, shooting: 2, passing: 4, dribbling: 2, vision: 3, defending: 5, physical: 4, stamina: 4, goalkeeping: 1 }), positions: ['CDM'] };
+const keeper = { id: 'k', attrs: H({ pace: 2, shooting: 1, passing: 3, dribbling: 1, vision: 3, defending: 2, physical: 4, stamina: 3, goalkeeping: 5 }), positions: ['GK'] };
 
 test('role fit: wingers fit winger, anchors fit DM', () => {
   ok(roleFit(winger, 'wing') > roleFit(winger, 'cb'), 'winger');
@@ -129,7 +131,7 @@ test('role fit: wingers fit winger, anchors fit DM', () => {
 
 test('fit scores stay within 0..100', () => {
   const lo = { attrs: Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 1])) };
-  const hi = { attrs: Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 5])), positions: ['ST'] };
+  const hi = { attrs: Object.fromEntries(['pace','shooting','passing','dribbling','vision','defending','physical','stamina','goalkeeping'].map((k) => [k, 100])), positions: ['ST'] };
   for (const r of ['gk', 'sk', 'cb', 'bpd', 'ifb', 'dlp', 'st', 'f9', 'wing', 'if']) { ok(roleFit(lo, r) >= 0); ok(roleFit(hi, r) <= 100); }
 });
 
@@ -145,7 +147,7 @@ test('ranking: presses high + slow center backs gives ranked list with reasons',
 });
 
 test('lineup: goalkeeper in goal, no player used twice', () => {
-  const roster = [keeper, winger, anchor, ...Array.from({ length: 12 }, (_, i) => ({ id: 'p' + i, attrs: { pace: 1 + (i % 5), passing: 3, dribbling: 1 + ((i + 2) % 5), defending: 1 + ((i + 3) % 5), stamina: 3 }, positions: [] }))];
+  const roster = [keeper, winger, anchor, ...Array.from({ length: 12 }, (_, i) => ({ id: 'p' + i, attrs: H({ pace: 1 + (i % 5), passing: 3, dribbling: 1 + ((i + 2) % 5), defending: 1 + ((i + 3) % 5), stamina: 3 }), positions: [] }))];
   const { lineup } = suggestLineup(F['4-3-3'].slots, roster, ['slow-cbs']);
   eq(lineup[0].player.id, 'k');
   const ids = lineup.map((l) => l.player.id);
@@ -182,7 +184,7 @@ test('shades of: a system matches itself, and a 4-3-3 resembles 4-3-3 systems', 
 });
 
 test('squad fit ranks systems and reports gaps', () => {
-  const roster = [keeper, winger, anchor, ...Array.from({ length: 12 }, (_, i) => ({ id: 'q' + i, attrs: { pace: 1 + (i % 5), shooting: 3, passing: 3, dribbling: 1 + ((i + 2) % 5), defending: 1 + ((i + 3) % 5), stamina: 3 }, positions: [] }))];
+  const roster = [keeper, winger, anchor, ...Array.from({ length: 12 }, (_, i) => ({ id: 'q' + i, attrs: H({ pace: 1 + (i % 5), shooting: 3, passing: 3, dribbling: 1 + ((i + 2) % 5), defending: 1 + ((i + 3) % 5), stamina: 3 }), positions: [] }))];
   const res = squadSystemFit(roster, SYSTEMS);
   eq(res.length, SYSTEMS.length);
   for (let i = 1; i < res.length; i++) ok(res[i - 1].average >= res[i].average);
@@ -198,9 +200,15 @@ test('separation: no opposing players overlap and zone counts are unchanged', ()
   }
 });
 
+test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {
+  ok(toFive(1) === 1 && toFive(100) === 5 && Math.abs(toFive(50) - 2.98) < 0.01, 'endpoints');
+  ok(fromFive(3) === 51 && fromFive(1) === 1 && fromFive(5) === 100, 'old dots convert');
+  ok(clampStat(140) === 100 && clampStat(-3) === 1 && clampStat('') === 50, 'clamps');
+});
+
 test('optimizer: ranks shapes using squad, opponent shape, tags and ratings', () => {
-  const roster = Array.from({ length: 16 }, (_, i) => ({ id: 'o' + i, attrs: { pace: i % 2 ? 5 : 2, shooting: 3, passing: 3, dribbling: 3, vision: 3, defending: 3, physical: 3, stamina: 3, goalkeeping: i === 0 ? 5 : 1 }, positions: i === 0 ? ['GK'] : [] }));
-  const opp = { slots: F['4-4-2'].slots, tags: ['presses-high', 'slow-cbs'], ratings: { blPace: 1, press: 5 } };
+  const roster = Array.from({ length: 16 }, (_, i) => ({ id: 'o' + i, attrs: H({ pace: i % 2 ? 5 : 2, shooting: 3, passing: 3, dribbling: 3, vision: 3, defending: 3, physical: 3, stamina: 3, goalkeeping: i === 0 ? 5 : 1 }), positions: i === 0 ? ['GK'] : [] }));
+  const opp = { slots: F['4-4-2'].slots, tags: ['presses-high', 'slow-cbs'], ratings: H({ blPace: 1, press: 5 }) };
   const res = optimizeFormation(FORMATIONS, { roster, opponent: opp });
   eq(res.length, FORMATIONS.length);
   for (let i = 1; i < res.length; i++) ok(res[i - 1].total >= res[i].total, 'sorted');

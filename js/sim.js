@@ -15,7 +15,7 @@ import { teamShapes, effectiveTactics } from './shape.js';
 import { rand } from './defense.js';
 import { PITCH, clamp, dist } from './geometry.js';
 import { uid, newStep } from './sample.js';
-import { roleBase } from './data.js';
+import { roleBase, stat } from './data.js';
 
 const L = PITCH.L, W = PITCH.W, MID = W / 2;
 const RUN_SPEED = 6.6;  // m/s for supporting runs
@@ -46,7 +46,7 @@ function segInfo(o, p, q) {
   return { d: dist(o, c), t, c };
 }
 
-const attr = (ratings, id, k) => clamp(ratings?.[id]?.[k] ?? 3, 1, 5);
+const attr = (ratings, id, k) => stat(ratings?.[id], k); // 1-100 stored, 1..5 here
 const lerp3 = (v, lo, hi) => lo + ((v - 1) / 4) * (hi - lo); // rating 1..5 -> lo..hi
 
 function laneRisk(p, q, opps, pos, height, ratings, from) {

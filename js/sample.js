@@ -90,8 +90,11 @@ function samplePlay(plan) {
 
 // Attribute order: pace, shooting, passing, dribbling, vision, defending, physical, stamina, goalkeeping.
 const KEYS = ['pace', 'shooting', 'passing', 'dribbling', 'vision', 'defending', 'physical', 'stamina', 'goalkeeping'];
+// Written as 1-5 for readability, stored 1-100 with a little per-player spread.
+const BAND = [0, 16, 36, 56, 75, 91];
+const to100 = (v, salt) => Math.max(1, Math.min(99, BAND[v] + (((salt * 7) % 9) - 4)));
 const R = (name, number, foot, positions, vals) => ({
-  id: uid('r_'), name, number, foot, positions, attrs: Object.fromEntries(KEYS.map((k, i) => [k, vals[i]])),
+  id: uid('r_'), name, number, foot, positions, attrs: Object.fromEntries(KEYS.map((k, i) => [k, k === 'goalkeeping' && vals[i] === 1 ? 5 + (number % 7) : to100(vals[i], number + i * 3)])),
   available: true, notes: '', sample: true,
 });
 
@@ -123,7 +126,7 @@ export function sampleOpponent() {
     id: uid('opp_'), name: 'Riverside (example)', formation: '4-4-2', primary: '#b3122e', secondary: '#f6f1ea',
     notes: 'Example scouting profile. Aggressive front two, center backs struggle turning.',
     tags: ['presses-high', 'slow-cbs'],
-    ratings: { blPace: 2, blAir: 4, midControl: 3, press: 5, attPace: 4, wide: 3 },
+    ratings: { blPace: 28, blAir: 76, midControl: 52, press: 92, attPace: 74, wide: 55 },
     keyPlayers: [
       { id: uid('kp_'), name: '#9 Target man', note: 'Wins headers; mark tightly on set pieces' },
       { id: uid('kp_'), name: '#7 Right mid', note: 'Fast, cuts inside on his left foot' },

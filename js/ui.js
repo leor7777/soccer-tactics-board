@@ -1,7 +1,7 @@
 // Shared UI building blocks.
 import { html, useState, useEffect, useRef } from './lib.js';
 import { Icon } from './icons.js';
-import { ATTRS } from './data.js';
+import { ATTRS, STAT_DEFAULT, clampStat } from './data.js';
 
 export const cx = (...xs) => xs.filter(Boolean).join(' ');
 
@@ -98,6 +98,43 @@ export function ColorInput({ value, onChange, id, label }) {
   </label>`;
 }
 
+// A 1-100 rating: drag or click the bar, use the arrow keys, or type a number.
+export const statTone = (v) => (v >= 80 ? 'elite' : v >= 65 ? 'good' : v >= 45 ? 'ok' : 'low');
+export function StatBar({ value, onChange, label }) {
+  const v = clampStat(value ?? STAT_DEFAULT);
+  const [draft, setDraft] = useState(null);
+  const track = useRef(null);
+  const fromX = (e) => {
+    const r = track.current.getBoundingClientRect();
+    return clampStat(1 + ((e.clientX - r.left) / r.width) * 99);
+  };
+  const down = (e) => {
+    e.preventDefault();
+    track.current.setPointerCapture?.(e.pointerId);
+    setDraft(fromX(e));
+  };
+  const move = (e) => { if (draft != null) setDraft(fromX(e)); };
+  const up = () => { if (draft != null) { if (draft !== v) onChange(draft); setDraft(null); } };
+  const key = (e) => {
+    const step = e.shiftKey ? 10 : 1;
+    const next = { ArrowRight: v + step, ArrowUp: v + step, ArrowLeft: v - step, ArrowDown: v - step, Home: 1, End: 100, PageUp: v + 10, PageDown: v - 10 }[e.key];
+    if (next == null) return;
+    e.preventDefault();
+    onChange(clampStat(next));
+  };
+  const shown = draft ?? v;
+  return html`<div class=${cx('stat', 'stat-' + statTone(shown))}>
+    <div class="stat-track" ref=${track} role="slider" tabindex="0" aria-label=${label} aria-valuemin="1" aria-valuemax="100" aria-valuenow=${shown}
+      onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${key}>
+      <span class="stat-fill" style=${{ width: `${shown}%` }}></span>
+    </div>
+    <input class="stat-num tnum" type="number" min="1" max="100" value=${shown} aria-label=${`${label} rating`}
+      onFocus=${(e) => e.currentTarget.select()}
+      onChange=${(e) => onChange(clampStat(e.currentTarget.value))}
+      onKeyDown=${(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+  </div>`;
+}
+
 export function Dots({ value, onChange, max = 5, label }) {
   return html`<div class="dots" role="radiogroup" aria-label=${label}>
     ${Array.from({ length: max }, (_, i) => html`<button type="button" role="radio" aria-checked=${String(value === i + 1)} aria-label=${`${label} ${i + 1}`}
@@ -158,7 +195,7 @@ export function Radar({ attrs, color = 'var(--accent)', size = 168, keys = ATTRS
     const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
     return [c + Math.cos(a) * r, c + Math.sin(a) * r];
   };
-  const poly = keys.map((k, i) => pt(i, (R * (attrs?.[k.id] ?? 3)) / 5).join(',')).join(' ');
+  const poly = keys.map((k, i) => pt(i, (R * clampStat(attrs?.[k.id] ?? STAT_DEFAULT)) / 100).join(',')).join(' ');
   return html`<svg class="radar" viewBox=${`0 0 ${size} ${size}`} width=${size} height=${size} role="img" aria-label="Attribute profile">
     ${[1, 2, 3, 4, 5].map((l) => html`<polygon points=${keys.map((_, i) => pt(i, (R * l) / 5).join(',')).join(' ')} class=${l === 5 ? 'radar-ring outer' : 'radar-ring'} />`)}
     ${keys.map((_, i) => { const [x, y] = pt(i, R); return html`<line x1=${c} y1=${c} x2=${x} y2=${y} class="radar-spoke" />`; })}

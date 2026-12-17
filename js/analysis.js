@@ -2,7 +2,7 @@
 // Positions are meters; the home team attacks toward x = 105.
 
 import { zoneOf, clamp, PITCH, CHANNEL_NAMES, THIRD_NAMES } from './geometry.js';
-import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase } from './data.js';
+import { ROLE_BY_ID, POSITION_ROLE, TAG_BY_ID, roleBase, STAT_DEFAULT, clampStat, toFive, fromFive, stat } from './data.js';
 
 export const FIT_LOW = 55;
 
@@ -274,13 +274,13 @@ export function roleFit(player, roleId, mods = {}) {
   for (const [k, v] of Object.entries(mods[roleId] || {})) w[k] = (w[k] || 0) + v;
   const total = Object.values(w).reduce((a, b) => a + b, 0) || 1;
   let s = 0;
-  for (const [k, v] of Object.entries(w)) s += (v / total) * clamp(player.attrs?.[k] ?? 3, 1, 5);
+  for (const [k, v] of Object.entries(w)) s += (v / total) * stat(player.attrs, k);
   const prefBases = (player.positions || []).map((p) => POSITION_ROLE[p]).filter(Boolean);
   const base = role.base;
   if (prefBases.includes(base)) s += 0.35;
   if (base === 'gk' && !prefBases.includes('gk')) s -= 1.6;
   if (base !== 'gk' && prefBases.length && prefBases.every((r) => r === 'gk')) s -= 1.2;
-  // 3/5 across the role's key attributes is an average fit; 5/5 is a perfect one.
+  // 50/100 across the role's key attributes is an average fit; 100 is a perfect one.
   return Math.round(clamp((s - 1.8) / 3.2, 0, 1) * 100);
 }
 
@@ -387,11 +387,14 @@ export function squadSystemFit(roster, candidates, tags = []) {
 //   matchup  - zone overloads against the opponent's shape plus tendency tags
 //   squad    - how well your best XI fits the shape's roles (attributes)
 //   exploit  - how your players' attributes line up against the opponent's ratings
-const fmt = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const fmt = (v) => String(fromFive(v));
+const LOW = 2.2, HIGH = 3.8; // about 30 and 70 out of 100
 
 export function optimizeFormation(candidates, { roster = [], opponent = {} } = {}) {
   const tags = opponent.tags || [];
-  const R = { blPace: 3, blAir: 3, midControl: 3, press: 3, attPace: 3, wide: 3, ...(opponent.ratings || {}) };
+  const raw = { blPace: STAT_DEFAULT, blAir: STAT_DEFAULT, midControl: STAT_DEFAULT, press: STAT_DEFAULT, attPace: STAT_DEFAULT, wide: STAT_DEFAULT, ...(opponent.ratings || {}) };
+  const R = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, toFive(v)]));
+  const shown = (k) => clampStat(raw[k]);
   const ranked = rankFormations(candidates, { slots: opponent.slots, tags });
   const byId = Object.fromEntries(ranked.map((r) => [r.id, r]));
   const pool = roster.filter((p) => p.available !== false);
@@ -402,7 +405,7 @@ export function optimizeFormation(candidates, { roster = [], opponent = {} } = {
     const lu = hasSquad ? suggestLineup(c.slots, roster, tags) : null;
     const xi = lu ? lu.lineup.filter((l) => l.player) : [];
     const avg = (roles, attr) => {
-      const xs = xi.filter((l) => roles.includes(l.role) || roles.includes(roleBase(l.role))).map((l) => l.player.attrs?.[attr] ?? 3);
+      const xs = xi.filter((l) => roles.includes(l.role) || roles.includes(roleBase(l.role))).map((l) => stat(l.player.attrs, attr));
       return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 3;
     };
     const f = formationFeatures(c.slots);
@@ -410,41 +413,41 @@ export function optimizeFormation(candidates, { roster = [], opponent = {} } = {
     const ex = [];
     const add = (delta, text) => { if (Math.round(delta) !== 0) ex.push({ delta: Math.round(delta), text, kind: 'exploit' }); };
 
-    if (R.blPace <= 2) {
+    if (R.blPace <= LOW) {
       const pace = avg(['st', 'wing', 'if', 'pf', 'f9', 'tf'], 'pace');
-      add((pace - R.blPace) * 3 + (f.strikers >= 2 ? 2 : 0), `Their back line is slow (${R.blPace}/5); your forwards average ${fmt(pace)} pace`);
-    } else if (R.blPace >= 4) {
+      add((pace - R.blPace) * 3 + (f.strikers >= 2 ? 2 : 0), `Their back line is slow (${shown('blPace')}); your forwards average ${fmt(pace)} pace`);
+    } else if (R.blPace >= HIGH) {
       const pace = avg(['st', 'wing', 'if', 'pf', 'f9', 'tf'], 'pace');
-      add((pace - R.blPace) * 2, `Their defenders are quick (${R.blPace}/5); runs in behind are harder`);
+      add((pace - R.blPace) * 2, `Their defenders are quick (${shown('blPace')}); runs in behind are harder`);
     }
-    if (R.blAir !== 3) {
+    if (Math.abs(R.blAir - 3) >= 0.4) {
       const crossers = f.wideAtt >= 2;
-      if (R.blAir <= 2) add((3 - R.blAir) * ((hasTF || f.strikers >= 2) && crossers ? 3 : 1.2), `They are weak in the air (${R.blAir}/5); ${hasTF ? 'a target forward and ' : ''}${f.wideAtt} wide players to cross`);
-      else add(-(R.blAir - 3) * (hasTF ? 2.5 : 1), `They dominate in the air (${R.blAir}/5); keep the ball on the ground`);
+      if (R.blAir < 3) add((3 - R.blAir) * ((hasTF || f.strikers >= 2) && crossers ? 3 : 1.2), `They are weak in the air (${shown('blAir')}); ${hasTF ? 'a target forward and ' : ''}${f.wideAtt} wide players to cross`);
+      else add(-(R.blAir - 3) * (hasTF ? 2.5 : 1), `They dominate in the air (${shown('blAir')}); keep the ball on the ground`);
     }
-    if (R.midControl >= 4) {
+    if (R.midControl >= HIGH) {
       const pass = avg(['dm', 'dlp', 'b2b', 'am'], 'passing');
-      add((f.centralMid - 3) * 4 + (pass - 3) * 2, `They control midfield (${R.midControl}/5); ${f.centralMid} central midfielders averaging ${fmt(pass)} passing`);
-    } else if (R.midControl <= 2) {
-      add((f.att - 2) * 2, `Their midfield is weak (${R.midControl}/5); commit ${f.att} players to the final third`);
+      add((f.centralMid - 3) * 4 + (pass - 3) * 2, `They control midfield (${shown('midControl')}); ${f.centralMid} central midfielders averaging ${fmt(pass)} passing`);
+    } else if (R.midControl <= LOW) {
+      add((f.att - 2) * 2, `Their midfield is weak (${shown('midControl')}); commit ${f.att} players to the final third`);
     }
-    if (R.press >= 4) {
+    if (R.press >= HIGH) {
       const pass = avg(['cb', 'bpd', 'dm', 'dlp', 'gk', 'sk'], 'passing');
-      add((pass - 3) * 3 + (f.centralMid >= 3 ? 2 : -2) + (f.strikers >= 2 ? 1 : 0), `They press hard (${R.press}/5); your build-up players average ${fmt(pass)} passing`);
-    } else if (R.press <= 2) {
-      add(f.centralMid >= 3 ? 2 : 1, `They barely press (${R.press}/5); you can build slowly from the back`);
+      add((pass - 3) * 3 + (f.centralMid >= 3 ? 2 : -2) + (f.strikers >= 2 ? 1 : 0), `They press hard (${shown('press')}); your build-up players average ${fmt(pass)} passing`);
+    } else if (R.press <= LOW) {
+      add(f.centralMid >= 3 ? 2 : 1, `They barely press (${shown('press')}); you can build slowly from the back`);
     }
-    if (R.attPace >= 4) {
+    if (R.attPace >= HIGH) {
       const pace = avg(['cb', 'bpd'], 'pace');
-      add((pace - R.attPace) * 3 + (f.back >= 5 ? 3 : 0), `Their forwards are fast (${R.attPace}/5); your center backs average ${fmt(pace)} pace`);
-    } else if (R.attPace <= 2) {
-      add(1, `Their forwards are slow (${R.attPace}/5); you can hold a higher line`);
+      add((pace - R.attPace) * 3 + (f.back >= 5 ? 3 : 0), `Their forwards are fast (${shown('attPace')}); your center backs average ${fmt(pace)} pace`);
+    } else if (R.attPace <= LOW) {
+      add(1, `Their forwards are slow (${shown('attPace')}); you can hold a higher line`);
     }
-    if (R.wide >= 4) {
+    if (R.wide >= HIGH) {
       const def = avg(['fb', 'wb', 'ifb'], 'defending');
-      add((f.wideDef - 2) * 2 + (def - 3) * 2, `They are dangerous out wide (${R.wide}/5); ${f.wideDef} wide defenders averaging ${fmt(def)} defending`);
-    } else if (R.wide <= 2) {
-      add(f.centralMid - 2, `They have little width (${R.wide}/5); you can stay narrow`);
+      add((f.wideDef - 2) * 2 + (def - 3) * 2, `They are dangerous out wide (${shown('wide')}); ${f.wideDef} wide defenders averaging ${fmt(def)} defending`);
+    } else if (R.wide <= LOW) {
+      add(f.centralMid - 2, `They have little width (${shown('wide')}); you can stay narrow`);
     }
 
     const exploit = Math.round(clamp(50 + ex.reduce((a, r) => a + r.delta, 0) * 4, 0, 100));

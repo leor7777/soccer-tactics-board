@@ -9,6 +9,7 @@ It runs in any modern browser on a laptop, tablet or phone. There's nothing to i
 ## For coaches
 
 - **Teams.** Coach more than one side? Use the team switcher at the top left. Each team keeps its own squad, game plans, opponents, set pieces and saved shapes.
+- **Ratings.** Player attributes and opponent strengths are rated 1–100, color-coded from red to green. Drag the bar, use the arrow keys (Shift for steps of 10) or type a number. Ratings saved on the old 1–5 dots convert automatically.
 - **Shapes.** 33 formations (4-3-3, 4-3-2-1, 3-4-2-1, diamonds, back fives, the WM and more) plus 62 famous sides, from Guardiola's City and Klopp's Liverpool to Sacchi's Milan and Hungary 1953. The board tells you which famous side your shape resembles ("Shades of…").
 - **Plays.** Pick a tool on the left (pass, dribble, run, shot, press) and drag from a player. Passes can go along the ground, driven or lofted, and curve either way. Actions in the same step happen together; add steps below the pitch. Steps are only for building: in Flow playback (the default) the whole play runs as one continuous movement, with players carrying their speed from one step into the next. Coach playback goes step by step with the arrows.
 - **Play library.** Twenty ready-made patterns (overlaps, underlaps, wall passes, third-man runs, false-nine drops, lay-offs, switches and overload-to-isolate, through balls, one-twos, cut-backs, back-post crosses, counters, diagonals over the top, playing out against a press, inverted-fullback build-up) built for your formation, down either side.

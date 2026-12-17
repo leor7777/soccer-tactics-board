@@ -7,7 +7,7 @@ This server wraps it in the same skeleton so local preview matches the published
   python3 tools/serve.py            # serve on http://localhost:5173
   python3 tools/serve.py --build    # write dist/ for hosting anywhere (Netlify, GitHub Pages)
 """
-import http.server, os, shutil, sys
+import hashlib, http.server, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEAD = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -44,9 +44,33 @@ if __name__ == '__main__':
         out = os.path.join(ROOT, 'dist')
         shutil.rmtree(out, ignore_errors=True)
         shutil.copytree(os.path.join(ROOT, 'js'), os.path.join(out, 'js'))
+        # Cache-bust: every local module URL gets ?v=<hash of all the code>, so a new
+        # deploy never mixes freshly fetched files with stale cached ones.
+        js_dir = os.path.join(out, 'js')
+        names = sorted(n for n in os.listdir(js_dir) if n.endswith('.js'))
+        h = hashlib.sha256()
+        for n in names:
+            with open(os.path.join(js_dir, n), 'rb') as f:
+                h.update(n.encode() + f.read())
+        with open(os.path.join(ROOT, 'index.html'), 'rb') as f:
+            h.update(f.read())
+        v = h.hexdigest()[:10]
+        local = re.compile(r"""(['"])(\./[\w-]+\.js)\1""")
+        for n in names:
+            fp = os.path.join(js_dir, n)
+            with open(fp, encoding='utf-8') as f:
+                src = f.read()
+            with open(fp, 'w', encoding='utf-8') as f:
+                f.write(local.sub(lambda m: f'{m.group(1)}{m.group(2)}?v={v}{m.group(1)}', src))
+        bust = lambda html: html.replace('src="js/app.js"', f'src="js/app.js?v={v}"')
         with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
-            f.write(page())
-        print('Built', out)
+            f.write(bust(page()))
+        # The Artifact host adds its own document skeleton, so it gets the bare fragment.
+        with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
+            frag = f.read()
+        with open(os.path.join(out, 'fragment.html'), 'w', encoding='utf-8') as f:
+            f.write(bust(frag))
+        print('Built', out, 'v=' + v)
     else:
         port = int(os.environ.get('PORT', '5173'))
         http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()

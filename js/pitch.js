@@ -639,7 +639,9 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
   const recentFormation = faAge < 1400;
   useTicker(fa ? fa.at + 1900 : 0);
 
-  // Moving players lift slightly and leave a short motion streak.
+  // Moving players leave a short motion streak. (They used to grow slightly while
+  // running; in long sims that read as dots pulsing bigger and smaller, so they keep
+  // a constant size now.)
   const lift = {};
   const streaks = [];
   if (live && tl && tl.steps[k]) {
@@ -657,9 +659,6 @@ export function Pitch({ presenting = false, svgRef: outerRef }) {
       const m = paths[id];
       const d = flow && m.flow ? m.flow.d : m.delay;
       const u = clamp((pb.t - d) / Math.max(0.05, 1 - d), 0, 1);
-      lift[id] = flow && m.flow
-        ? 0.08 * (m.flow.m0 > 0 ? 1 : Math.sin((Math.PI / 2) * Math.min(1, 2 * u))) * (m.flow.m1 > 0 ? 1 : Math.sin((Math.PI / 2) * Math.min(1, 2 * (1 - u))))
-        : Math.sin(Math.PI * u) * 0.09;
       if (fA && u > 0 && u < 1 && (sides[id] === 'home' ? showHome : showAway)) {
         const a = V(fB.pos[id]), b = V(fA.pos[id]), c = V(pos[id]);
         if (Math.hypot(c.x - a.x, c.y - a.y) > 0.4) {

@@ -267,22 +267,28 @@ export function modsForTags(tags = []) {
   return out;
 }
 
+// Role fit, FIFA style: the role's weighted average of the player's stats on the
+// 1-100 scale (exactly the Overall formula, plus any opponent-tendency tweaks to the
+// weights), then a familiarity adjustment like FC's out-of-position drop:
+//   a role played at one of their listed positions: no change
+//   an unfamiliar outfield role: -5
+//   a keeper in an outfield role, or an outfielder in goal: -40
+// No stretching, so a player whose stats are in the 80s fits in the 80s.
+export const OUT_OF_POSITION = 5, WRONG_SIDE_OF_KEEPER = 40;
 export function roleFit(player, roleId, mods = {}) {
   const role = ROLE_BY_ID[roleId];
   if (!role || !player) return 0;
   const w = { ...role.w };
   for (const [k, v] of Object.entries(mods[roleId] || {})) w[k] = (w[k] || 0) + v;
   const total = Object.values(w).reduce((a, b) => a + b, 0) || 1;
-  let s = 0;
-  for (const [k, v] of Object.entries(w)) s += (v / total) * stat(player.attrs, k);
-  const prefBases = (player.positions || []).map((p) => POSITION_ROLE[p]).filter(Boolean);
-  const base = role.base;
-  if (prefBases.includes(base)) s += 0.35;
-  if (base === 'gk' && !prefBases.includes('gk')) s -= 1.6;
-  if (base !== 'gk' && prefBases.length && prefBases.every((r) => r === 'gk')) s -= 1.2;
-  // Every attribute counts, so scores bunch toward a player's overall level; this
-  // scale keeps an all-50 player near 48 and a strong specialist in the 90s.
-  return Math.round(clamp((s - 2.18) / 2.4, 0, 1) * 100);
+  let fit = 0;
+  for (const [k, v] of Object.entries(w)) fit += (v / total) * clampStat(player.attrs?.[k] ?? STAT_DEFAULT);
+  const positions = player.positions || [];
+  const keeper = positions.length > 0 && positions.every((p) => p === 'GK');
+  const familiar = positions.some((p) => (POSITION_ROLES[p] || [POSITION_ROLE[p]]).includes(roleId) || POSITION_ROLE[p] === role.base);
+  if (role.base === 'gk' ? !positions.includes('GK') : keeper) fit -= WRONG_SIDE_OF_KEEPER;
+  else if (positions.length && !familiar) fit -= OUT_OF_POSITION;
+  return Math.round(clamp(fit, 0, 100));
 }
 
 // A role's rating on the 1-100 scale: the plain weighted average of the player's
@@ -310,8 +316,8 @@ export function playerOverall(player) {
 export function slotFit(player, slotLike, mods = {}) {
   let fit = roleFit(player, slotLike.role, mods);
   const label = slotLike.label || '';
-  if (player?.foot && /^L/.test(label) && (player.foot === 'L' || player.foot === 'B')) fit += 3;
-  if (player?.foot && /^R/.test(label) && (player.foot === 'R' || player.foot === 'B')) fit += 3;
+  if (player?.foot && /^L/.test(label) && (player.foot === 'L' || player.foot === 'B')) fit += 1;
+  if (player?.foot && /^R/.test(label) && (player.foot === 'R' || player.foot === 'B')) fit += 1;
   return Math.min(100, fit);
 }
 

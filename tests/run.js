@@ -8,7 +8,7 @@ import { FORMATIONS, ROLE_BY_ID, PROFILES, fromFive, toFive, clampStat, expandAt
 const H5 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fromFive(v)]));
 const H = (o) => expandAttrs(H5(o));
 import { SYSTEMS } from '../js/systems.js';
-import { playerOverall, roleRating, optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
+import { playerOverall, roleRating, OUT_OF_POSITION, optimizeFormation, assign, shapeSimilarity, shadesOf, squadSystemFit, slotsToPoints, zoneCounts, matchupReport, roleFit, topRoles, rankFormations, suggestLineup, formationFeatures } from '../js/analysis.js';
 import { buildTimeline, frameAt, RECEIVE_RADIUS, eventsBetween, isGoal } from '../js/playback.js';
 import { simulate, xgAt } from '../js/sim.js';
 import { SET_PIECE_TYPES, buildSetPiece } from '../js/setpieces.js';
@@ -234,6 +234,17 @@ test('overall: rated at the primary position in its best role, or the coach\'s p
   const pick = playerOverall({ attrs: fin, positions: ['ST'], primaryRole: 'tf' });
   ok(pick.role === 'tf' && !pick.auto && pick.ovr === roleRating({ attrs: fin }, 'tf'), 'coach can pick the role');
   ok(playerOverall({ attrs: fin, positions: ['ST'], primaryRole: 'cb' }).role !== 'cb', 'a role not played at that position falls back to auto');
+});
+
+test('role fit: FIFA style, so stats in the 80s fit in the 80s (never stretched to 100)', () => {
+  const all = (v) => Object.fromEntries(ATTR_IDS.map((k) => [k, v]));
+  const p = { attrs: { ...all(84), shotStopping: 10, handling: 10, commandOfArea: 10, kicking: 10 }, positions: ['CM'] };
+  const cm = roleFit(p, 'b2b');
+  ok(cm === roleRating(p, 'b2b') && cm >= 80 && cm <= 85, `natural role equals the overall formula (${cm})`);
+  ok(roleFit(p, 'st') === roleRating(p, 'st') - OUT_OF_POSITION, 'unfamiliar role drops a few points');
+  ok(roleFit(p, 'gk') < 20, 'outfielder in goal is hopeless');
+  const ovr = playerOverall(p);
+  ok(ovr.ovr === roleFit(p, ovr.role), 'overall and role fit agree at the primary position');
 });
 
 test('ratings: 1-100 scale maps onto the engine scale and clamps', () => {
